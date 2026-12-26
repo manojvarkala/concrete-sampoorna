@@ -9,6 +9,7 @@ interface AppState {
   attempts: Attempts;
   lastResult: ExamResult | null;
   isLoading: boolean;
+  isAuthLoading: boolean;
 }
 
 type Action =
@@ -19,7 +20,8 @@ type Action =
   | { type: 'INCREMENT_ATTEMPT'; payload: { examId: string; type: 'practice' | 'paid' } }
   | { type: 'UPDATE_EXAM_CONFIG'; payload: ExamConfig }
   | { type: 'SET_LAST_RESULT'; payload: ExamResult | null }
-  | { type: 'SET_LOADING'; payload: boolean };
+  | { type: 'SET_LOADING'; payload: boolean }
+  | { type: 'SET_AUTH_LOADING'; payload: boolean };
 
 
 const initialState: AppState = {
@@ -28,6 +30,7 @@ const initialState: AppState = {
   attempts: {},
   lastResult: null,
   isLoading: true,
+  isAuthLoading: true,
 };
 
 const AppReducer = (state: AppState, action: Action): AppState => {
@@ -35,7 +38,7 @@ const AppReducer = (state: AppState, action: Action): AppState => {
     case 'LOGIN':
       return { ...state, user: action.payload };
     case 'LOGOUT':
-      return { ...initialState, isLoading: false, exams: state.exams }; // Keep exams on logout
+      return { ...initialState, isLoading: false, isAuthLoading: false, exams: state.exams };
     case 'SET_EXAMS':
       return { ...state, exams: action.payload, isLoading: false };
     case 'SET_ATTEMPTS':
@@ -56,6 +59,8 @@ const AppReducer = (state: AppState, action: Action): AppState => {
         return { ...state, lastResult: action.payload };
     case 'SET_LOADING':
         return { ...state, isLoading: action.payload };
+    case 'SET_AUTH_LOADING':
+        return { ...state, isAuthLoading: action.payload };
     default:
       return state;
   }
@@ -63,8 +68,10 @@ const AppReducer = (state: AppState, action: Action): AppState => {
 
 interface AppContextType extends AppState {
   dispatch: React.Dispatch<Action>;
-  login: (type: 'free' | 'premium' | 'admin') => Promise<void>;
-  logout: () => void;
+  login: (email: string, password: string) => Promise<void>;
+  register: (name: string, email: string, password: string) => Promise<void>;
+  bootstrapAdmin: (name: string, email: string, password: string, setupCode: string) => Promise<void>;
+  logout: () => Promise<void>;
   updateExam: (config: ExamConfig) => Promise<void>;
 }
 
@@ -87,16 +94,29 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
     };
     fetchExams();
+    // Restore the server session (HttpOnly cookie) on page load.
+    (async () => {
+      const status = await mockApi.authStatus();
+      if (status.user) {
+        dispatch({ type: 'LOGIN', payload: status.user });
+        dispatch({ type: 'SET_ATTEMPTS', payload: await mockApi.fetchUserAttempts() });
+      }
+      dispatch({ type: 'SET_AUTH_LOADING', payload: false });
+    })();
   }, []);
 
-  const login = async (type: 'free' | 'premium' | 'admin') => {
-    const user = await mockApi.login(type);
+  const afterAuth = async (user: User) => {
     dispatch({ type: 'LOGIN', payload: user });
-    const attempts = await mockApi.fetchUserAttempts(user.id);
-    dispatch({ type: 'SET_ATTEMPTS', payload: attempts });
+    dispatch({ type: 'SET_ATTEMPTS', payload: await mockApi.fetchUserAttempts() });
   };
+  const login = async (email: string, password: string) => afterAuth(await mockApi.login(email, password));
+  const register = async (name: string, email: string, password: string) =>
+    afterAuth(await mockApi.register(name, email, password));
+  const bootstrapAdmin = async (name: string, email: string, password: string, setupCode: string) =>
+    afterAuth(await mockApi.bootstrapAdmin(name, email, password, setupCode));
 
-  const logout = () => {
+  const logout = async () => {
+    await mockApi.logout(); // revokes the session server-side too
     dispatch({ type: 'LOGOUT' });
   };
   
@@ -119,7 +139,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   return (
-    <AppContext.Provider value={{ ...state, dispatch, login, logout, updateExam }}>
+    <AppContext.Provider value={{ ...state, dispatch, login, register, bootstrapAdmin, logout, updateExam }}>
       {children}
     </AppContext.Provider>
   );

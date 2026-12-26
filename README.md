@@ -1,7 +1,5 @@
 # Concrete Sampoorna — Concrete QA/QC Academy
 
-
-
 Training & exam portal for **concrete.examsampoorna.com**, by **Manoj Balakrishnan**
 (QA/QC Manager / Concrete Technologist; Founder, Exam Sampoorna & Olympiad Sampoorna).
 Adapted from `manojvarkala/Exam-Portal` — original repo untouched.
@@ -15,11 +13,16 @@ Subject catalogue + sample questions: `data/concreteSubjects.ts`
 DB seed with matching fixed UUIDs: `schema.sql`.
 
 ## Features kept from Exam-Portal
-Login (free / premium / admin profiles), dashboard, exam with timer,
+Real email+password login with admin-first registration (see `docs/AUTH.md`), dashboard, exam with timer,
 practice + paid/certification modes, results, PDF certificate, admin
 exam configuration, attempts tracking.
 
 ## Architecture
+Modular, future-proof structure (profile / exam history / certificates /
+payments placeholder / courses / question bank): see `docs/ARCHITECTURE.md`
+and `modules/registry.ts`. New features are added as modules — existing
+flows are not rewritten.
+
 - Frontend: React + Vite (CDN import map in `index.html`), Tailwind CDN.
 - API: Vercel serverless functions in `api/` (exams, questions, attempts).
 - DB: Neon Postgres via `@neondatabase/serverless` (`lib/db.ts`).
@@ -32,6 +35,8 @@ exam configuration, attempts tracking.
 |---|---|
 | `DATABASE_URL` | Neon Postgres connection string |
 | `GEMINI_API_KEY` | Google Gemini API key (`API_KEY` also accepted) |
+| `AUTH_SECRET` | Session signing secret, 32+ random characters |
+| `ADMIN_BOOTSTRAP_CODE` | One-time code to create the first admin account; remove/rotate after use |
 
 Never commit real values. Set them in Vercel → Project → Settings →
 Environment Variables (and `.env.local` for local dev).
@@ -60,15 +65,15 @@ sample questions are used as fallback.
 
 ## Before launch checklist
 - [ ] Real logo + signature URLs in `constants.ts` (`CERTIFICATE_CONFIG`)
-- [ ] Real user auth + payments (current login is profile simulation)
+- [x] Real user auth (admin-first registration, `docs/AUTH.md`) — needs env vars + schema before deploy
+- [ ] Payments provider + pricing (structure ready, `docs/ARCHITECTURE.md`) + server-side grading before paid launch (see `docs/AUTH.md`)
 - [ ] Master question bank: Manoj's CSV structure → Google Sheet → import
       (replace/augment Gemini generation + sample bank)
-- [ ] Admin route protection (currently profile-based only)
+- [x] Admin route + API protection (server-side role check)
 
 ## Known limitations inherited from Exam-Portal
 - `package.json` only declares serverless deps (next, @google/genai,
   @neondatabase/serverless); frontend libs load via CDN import map, so a
   plain `vite build` needs react/react-dom/react-router-dom/lucide-react/
   @react-pdf/renderer + vite/typescript added as devDependencies first.
-- Attempts are tracked per simulated user id, not real accounts.
-> Sampoorna (संपूर्ण) — complete, whole, perfected. Complete concrete QA/QC mastery.
+- Attempts are tracked per real user account (session-derived id).

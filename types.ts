@@ -1,8 +1,9 @@
 
 export interface User {
-  id: number;
+  id: string; // UUID from the users table
+  email: string;
   name: string;
-  type: 'free' | 'premium' | 'admin';
+  type: 'free' | 'premium' | 'admin'; // role, assigned server-side only
 }
 
 export interface ExamConfig {

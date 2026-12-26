@@ -4,6 +4,7 @@ import { useAppContext } from '../context/AppContext';
 import { Question, ExamConfig, AttemptType, ExamResult } from '../types';
 import { generateQuestions } from '../services/geminiService';
 import { mockApi } from '../services/mockApi';
+import { modulesApi } from '../services/modulesApi';
 import Spinner from '../components/common/Spinner';
 import { AlertCircle, ArrowLeft, ArrowRight, CheckSquare } from 'lucide-react';
 import Timer from '../components/exam/Timer';
@@ -93,8 +94,22 @@ const ExamPage: React.FC = () => {
 
     dispatch({ type: 'SET_LAST_RESULT', payload: result });
     dispatch({ type: 'INCREMENT_ATTEMPT', payload: { examId: exam.id, type: type as AttemptType } });
-    mockApi.saveUserAttempt(user.id, exam.id, type as AttemptType);
-    
+    mockApi.saveUserAttempt(exam.id, type as AttemptType);
+    // Additive modules: permanent history record (+ certificate record on
+    // a passed certification exam). Fire-and-forget — never blocks or
+    // breaks the existing results/certificate flow if DB isn't set up.
+    modulesApi.recordResult({
+      examId: exam.id,
+      attemptType: type as AttemptType,
+      score,
+      totalQuestions: questions.length,
+      correctAnswers: correctCount,
+      passingScore: exam.passingScore,
+      answers,
+    }).then((record) => {
+      if (record && passed && type === 'paid') modulesApi.issueCertificate(record.id);
+    });
+
     navigate('/results');
   }, [exam, questions, answers, user, dispatch, navigate, type]);
 

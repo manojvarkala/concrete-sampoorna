@@ -1,6 +1,7 @@
 // Vercel serverless function: /api/exams
 import sql from '../lib/db';
 import { ExamConfig } from '../types';
+import { authConfigured, authNotConfigured, requireUser, unauthorized } from '../lib/auth';
 
 export const config = { runtime: 'edge' };
 
@@ -30,8 +31,11 @@ export async function GET() {
   }
 }
 
-// POST handler to update an exam
+// POST handler to update an exam — ADMIN ONLY (was previously open to anyone).
 export async function POST(request: Request) {
+    if (!authConfigured()) return authNotConfigured();
+    const admin = await requireUser(request, ['admin']);
+    if (!admin) return unauthorized('Admin sign-in required');
     try {
         const body: ExamConfig = await request.json();
         
@@ -40,6 +44,12 @@ export async function POST(request: Request) {
 
         if (!id || !title || !topic || duration === undefined || totalQuestions === undefined || passingScore === undefined) {
              return Response.json({ error: 'Missing required fields' }, { status: 400 });
+        }
+        if (typeof title !== 'string' || title.length > 255 || typeof topic !== 'string' || topic.length > 2000 ||
+            !Number.isInteger(duration) || duration < 1 || duration > 600 ||
+            !Number.isInteger(totalQuestions) || totalQuestions < 1 || totalQuestions > 200 ||
+            !Number.isInteger(passingScore) || passingScore < 1 || passingScore > 100) {
+             return Response.json({ error: 'Invalid exam configuration values' }, { status: 400 });
         }
 
         // Use snake_case for column names in the SQL query

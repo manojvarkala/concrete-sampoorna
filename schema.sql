@@ -1,3 +1,24 @@
+-- Users: real accounts. Admin registers FIRST via /api/auth bootstrap
+-- (requires ADMIN_BOOTSTRAP_CODE env secret); only then does public
+-- registration open, always as role='free'. Premium/admin are granted
+-- by an admin only (/api/admin-users).
+CREATE TABLE IF NOT EXISTS users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email VARCHAR(254) NOT NULL UNIQUE, -- stored lower-cased
+    name VARCHAR(100) NOT NULL,
+    password_hash TEXT NOT NULL, -- pbkdf2$iterations$salt$hash, never plain text
+    role VARCHAR(20) NOT NULL DEFAULT 'free' CHECK (role IN ('free','premium','admin')),
+    bootstrap_admin BOOLEAN NOT NULL DEFAULT FALSE,
+    disabled BOOLEAN NOT NULL DEFAULT FALSE,
+    token_version INT NOT NULL DEFAULT 0, -- bumped on logout/role change to revoke cookies
+    failed_logins INT NOT NULL DEFAULT 0,
+    locked_until TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Exactly one bootstrap admin can ever be created, even under concurrent setup.
+CREATE UNIQUE INDEX IF NOT EXISTS users_single_bootstrap_admin
+    ON users ((true)) WHERE bootstrap_admin;
+
 -- Creates the 'exams' table to store configuration for each exam.
 CREATE TABLE IF NOT EXISTS exams (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -18,8 +39,12 @@ CREATE TABLE IF NOT EXISTS questions_cache (
 );
 
 -- Creates the 'user_attempts' table to track how many times a user has attempted an exam.
+-- NOTE: if an older user_attempts table exists with user_id INT (simulated
+-- profile ids 1/2/3), drop it once before re-running this file:
+--   DROP TABLE user_attempts;
+-- Those rows belong to no real account.
 CREATE TABLE IF NOT EXISTS user_attempts (
-    user_id INT NOT NULL,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     exam_id UUID NOT NULL,
     attempt_type VARCHAR(50) NOT NULL, -- 'practice' or 'paid'
     attempt_count INT NOT NULL DEFAULT 0,
@@ -41,3 +66,324 @@ INSERT INTO exams (id, title, topic, duration, total_questions, passing_score) V
 ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, topic=EXCLUDED.topic,
   duration=EXCLUDED.duration, total_questions=EXCLUDED.total_questions,
   passing_score=EXCLUDED.passing_score;
+
+-- =====================================================================
+-- FUTURE-PROOF MODULES (additive only — safe to re-run, nothing dropped)
+-- Added 2026-12-26: user profiles, exam-result history, certificates,
+-- payments placeholder (plans/orders/payments/entitlements), courses,
+-- question bank, notifications, audit log.
+-- Rule for future changes: ADD tables/columns/indexes only. Never rename
+-- or drop a column a live module reads; deprecate first, remove later.
+-- =====================================================================
+
+-- Shared updated_at trigger for module tables.
+CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger AS $$
+BEGIN NEW.updated_at = NOW(); RETURN NEW; END;
+$$ LANGUAGE plpgsql;
+
+-- Additive columns on existing tables (existing code ignores them).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS slug VARCHAR(120);
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS category VARCHAR(80) NOT NULL DEFAULT 'concrete-qa-qc';
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0;
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb;
+CREATE UNIQUE INDEX IF NOT EXISTS exams_slug_unique ON exams (slug) WHERE slug IS NOT NULL;
+
+-- MODULE: profile — one row per user, created lazily on first save.
+-- Identity/auth stays in `users`; everything descriptive lives here so
+-- profile fields can grow without touching the auth table.
+CREATE TABLE IF NOT EXISTS user_profiles (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    phone VARCHAR(32),
+    country VARCHAR(80),
+    city VARCHAR(80),
+    company VARCHAR(160),
+    job_title VARCHAR(160),
+    qualification VARCHAR(200),
+    years_experience INT CHECK (years_experience IS NULL OR years_experience BETWEEN 0 AND 70),
+    linkedin_url TEXT,
+    avatar_url TEXT,
+    locale VARCHAR(16) NOT NULL DEFAULT 'en',
+    timezone VARCHAR(64),
+    marketing_opt_in BOOLEAN NOT NULL DEFAULT FALSE,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb, -- future fields land here first
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- MODULE: exam-history — every completed attempt, in detail.
+-- `user_attempts` (counter/limits) is unchanged; this is the record book
+-- behind profile history, analytics and certificate issuance.
+CREATE TABLE IF NOT EXISTS exam_results (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    exam_id UUID NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+    attempt_type VARCHAR(20) NOT NULL CHECK (attempt_type IN ('practice','paid')),
+    score NUMERIC(5,2) NOT NULL CHECK (score BETWEEN 0 AND 100),
+    total_questions INT NOT NULL CHECK (total_questions > 0),
+    correct_answers INT NOT NULL CHECK (correct_answers >= 0),
+    passing_score INT NOT NULL CHECK (passing_score BETWEEN 0 AND 100),
+    passed BOOLEAN NOT NULL,
+    duration_seconds INT CHECK (duration_seconds IS NULL OR duration_seconds >= 0),
+    answers JSONB,                 -- per-question detail, for review/analytics later
+    question_source VARCHAR(40) NOT NULL DEFAULT 'gemini', -- gemini | question-bank | sample
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS exam_results_user_idx ON exam_results (user_id, completed_at DESC);
+CREATE INDEX IF NOT EXISTS exam_results_exam_idx ON exam_results (exam_id, completed_at DESC);
+
+-- MODULE: certificates — issued from a passed exam_results row.
+-- Holder/exam names are snapshots: a certificate must read the same even
+-- if the profile or exam title changes later. verification_id is the
+-- public lookup key printed on the PDF (CS-YYYY-XXXXXX).
+CREATE TABLE IF NOT EXISTS certificates (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    verification_id VARCHAR(32) NOT NULL UNIQUE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    exam_id UUID REFERENCES exams(id) ON DELETE SET NULL,
+    result_id UUID UNIQUE REFERENCES exam_results(id) ON DELETE SET NULL,
+    holder_name VARCHAR(100) NOT NULL,
+    exam_title VARCHAR(255) NOT NULL,
+    score NUMERIC(5,2) NOT NULL,
+    grade VARCHAR(40) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'issued' CHECK (status IN ('issued','revoked','expired')),
+    pdf_url TEXT,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    issued_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ,
+    revoked_at TIMESTAMPTZ,
+    revoke_reason TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS certificates_user_idx ON certificates (user_id, issued_at DESC);
+
+-- MODULE: payments (PLACEHOLDER — no provider wired yet).
+-- Flow when a provider (Stripe / Razorpay / PayTabs / Telr …) is chosen:
+-- plan -> order (pending) -> provider checkout -> webhook -> payment row
+-- -> entitlement granted -> users.role synced to 'premium'.
+-- Amounts are integer minor units (fils/paise/cents) + ISO currency.
+-- Paid plans ship inactive with NULL price until Manoj sets pricing.
+CREATE TABLE IF NOT EXISTS plans (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code VARCHAR(60) NOT NULL UNIQUE,        -- free | premium-monthly | premium-yearly | exam-pass …
+    name VARCHAR(120) NOT NULL,
+    description TEXT,
+    amount_minor INT CHECK (amount_minor IS NULL OR amount_minor >= 0),
+    currency VARCHAR(3) NOT NULL DEFAULT 'AED',
+    billing_period VARCHAR(20) NOT NULL DEFAULT 'once'
+        CHECK (billing_period IN ('once','monthly','yearly')),
+    grants_role VARCHAR(20) CHECK (grants_role IS NULL OR grants_role IN ('free','premium','admin')),
+    provider_price_id TEXT,                  -- provider-side price/plan id, set at integration
+    is_active BOOLEAN NOT NULL DEFAULT FALSE,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+INSERT INTO plans (code, name, description, amount_minor, billing_period, grants_role, is_active) VALUES
+('free','Free','Practice exams and sample questions.',0,'once','free',TRUE),
+('premium-monthly','Premium Monthly','Certification exams + certificates. Price to be set.',NULL,'monthly','premium',FALSE),
+('premium-yearly','Premium Yearly','Certification exams + certificates. Price to be set.',NULL,'yearly','premium',FALSE)
+ON CONFLICT (code) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS orders (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plan_id UUID REFERENCES plans(id) ON DELETE SET NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','paid','failed','cancelled','refunded','expired')),
+    amount_minor INT NOT NULL CHECK (amount_minor >= 0),
+    currency VARCHAR(3) NOT NULL DEFAULT 'AED',
+    provider VARCHAR(40),                    -- stripe | razorpay | paytabs | manual …
+    provider_order_id TEXT,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    paid_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS orders_user_idx ON orders (user_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS orders_provider_unique
+    ON orders (provider, provider_order_id) WHERE provider_order_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS payments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_id UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','succeeded','failed','refunded','partially_refunded')),
+    amount_minor INT NOT NULL CHECK (amount_minor >= 0),
+    currency VARCHAR(3) NOT NULL DEFAULT 'AED',
+    method VARCHAR(40),                      -- card | upi | wallet | bank | manual
+    provider VARCHAR(40),
+    provider_payment_id TEXT,
+    raw JSONB NOT NULL DEFAULT '{}'::jsonb,  -- provider payload snapshot (no card data, ever)
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS payments_provider_unique
+    ON payments (provider, provider_payment_id) WHERE provider_payment_id IS NOT NULL;
+
+-- What a user is entitled to, and why. Source of truth once payments go
+-- live; until then admin grants (role change) keep working as today.
+CREATE TABLE IF NOT EXISTS entitlements (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code VARCHAR(60) NOT NULL,               -- premium | exam:<exam-id> | course:<course-id>
+    source VARCHAR(20) NOT NULL DEFAULT 'admin'
+        CHECK (source IN ('admin','payment','coupon','trial','system')),
+    order_id UUID REFERENCES orders(id) ON DELETE SET NULL,
+    starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ,                  -- NULL = no expiry
+    revoked_at TIMESTAMPTZ,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS entitlements_user_idx ON entitlements (user_id, code);
+
+-- Provider webhooks land here first (idempotent by provider event id),
+-- then get processed into orders/payments/entitlements.
+CREATE TABLE IF NOT EXISTS webhook_events (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    provider VARCHAR(40) NOT NULL,
+    provider_event_id TEXT NOT NULL,
+    event_type VARCHAR(120),
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    processed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (provider, provider_event_id)
+);
+
+-- MODULE: courses (future) — lessons/modules/enrolment/progress.
+-- Exams can later link to a course via metadata; nothing depends on
+-- these tables yet, so the module can be switched on when content exists.
+CREATE TABLE IF NOT EXISTS courses (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    slug VARCHAR(120) NOT NULL UNIQUE,
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+    category VARCHAR(80) NOT NULL DEFAULT 'concrete-qa-qc',
+    level VARCHAR(20) NOT NULL DEFAULT 'all',
+    is_active BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order INT NOT NULL DEFAULT 0,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS course_modules (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    title VARCHAR(255) NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS lessons (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    module_id UUID NOT NULL REFERENCES course_modules(id) ON DELETE CASCADE,
+    title VARCHAR(255) NOT NULL,
+    kind VARCHAR(20) NOT NULL DEFAULT 'text'
+        CHECK (kind IN ('text','video','pdf','quiz','link')),
+    body TEXT,
+    media_url TEXT,
+    duration_minutes INT,
+    sort_order INT NOT NULL DEFAULT 0,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS enrollments (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    status VARCHAR(20) NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active','completed','dropped','expired')),
+    enrolled_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ,
+    PRIMARY KEY (user_id, course_id)
+);
+CREATE TABLE IF NOT EXISTS lesson_progress (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    lesson_id UUID NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+    completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, lesson_id)
+);
+
+-- MODULE: question-bank — master bank behind the CSV template
+-- (id, exam_id, subject, topic, difficulty, question, option_a..d,
+-- correct_answer 0-3, explanation, reference, status).
+-- Only status='approved' rows may be served; Gemini stays as fallback.
+CREATE TABLE IF NOT EXISTS question_bank (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    external_id VARCHAR(80) UNIQUE,          -- CSV `id`, for re-import upserts
+    exam_id UUID REFERENCES exams(id) ON DELETE SET NULL,
+    subject VARCHAR(120) NOT NULL,
+    topic VARCHAR(160),
+    difficulty VARCHAR(10) NOT NULL DEFAULT 'medium'
+        CHECK (difficulty IN ('easy','medium','hard')),
+    question TEXT NOT NULL,
+    options JSONB NOT NULL,                  -- exactly 4 strings
+    correct_answer INT NOT NULL CHECK (correct_answer BETWEEN 0 AND 3),
+    explanation TEXT,
+    reference TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft','review','approved','retired')),
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS question_bank_exam_idx ON question_bank (exam_id, status);
+
+-- MODULE: notifications (future) — in-app/email/WhatsApp outbox.
+CREATE TABLE IF NOT EXISTS notifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    channel VARCHAR(20) NOT NULL DEFAULT 'in-app'
+        CHECK (channel IN ('in-app','email','whatsapp','push')),
+    kind VARCHAR(80) NOT NULL,               -- welcome | result | certificate | payment …
+    title VARCHAR(255) NOT NULL,
+    body TEXT,
+    data JSONB NOT NULL DEFAULT '{}'::jsonb,
+    read_at TIMESTAMPTZ,
+    sent_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications (user_id, created_at DESC);
+
+-- Cross-cutting: audit trail for admin/payment/certificate actions.
+CREATE TABLE IF NOT EXISTS audit_log (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    action VARCHAR(120) NOT NULL,
+    entity VARCHAR(60),
+    entity_id TEXT,
+    detail JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS audit_log_created_idx ON audit_log (created_at DESC);
+
+-- updated_at triggers (drop+create keeps re-runs idempotent).
+DO $$
+DECLARE t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['user_profiles','certificates','plans','orders',
+                           'payments','courses','course_modules','lessons','question_bank']
+  LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS %I_set_updated_at ON %I', t, t);
+    EXECUTE format('CREATE TRIGGER %I_set_updated_at BEFORE UPDATE ON %I
+                    FOR EACH ROW EXECUTE FUNCTION set_updated_at()', t, t);
+  END LOOP;
+END $$;
+
+-- MODULE: question-bank bulk import (additive). question_hash = SHA-256 of the
+-- normalized question text, stored for duplicate detection on re-import.
+ALTER TABLE question_bank ADD COLUMN IF NOT EXISTS question_hash VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS question_bank_hash_idx
+    ON question_bank (question_hash) WHERE question_hash IS NOT NULL;
+CREATE INDEX IF NOT EXISTS question_bank_subject_status_idx
+    ON question_bank (subject, status);

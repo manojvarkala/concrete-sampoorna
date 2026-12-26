@@ -1,31 +1,27 @@
 // Vercel serverless function: /api/attempts
+// Signed-in users only. The user id always comes from the session cookie —
+// a client-supplied userId is ignored (previously anyone could read/write
+// any user's attempts by guessing an integer id).
 import sql from '../lib/db';
 import { Attempts } from '../types';
+import { authConfigured, authNotConfigured, requireUser, unauthorized } from '../lib/auth';
 
 export const config = { runtime: 'edge' };
 
-// GET handler to fetch all attempts for a user
 export async function GET(request: Request) {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
-
-    if (!userId) {
-        return Response.json({ error: 'userId is required' }, { status: 400 });
-    }
-
+    if (!authConfigured()) return authNotConfigured();
+    const user = await requireUser(request);
+    if (!user) return unauthorized();
     try {
         const results = await sql`
-            SELECT exam_id, attempt_type, attempt_count 
-            FROM user_attempts 
-            WHERE user_id = ${Number(userId)};
+            SELECT exam_id, attempt_type, attempt_count
+            FROM user_attempts
+            WHERE user_id = ${user.id};
         `;
-        
         const attempts: Attempts = {};
         for (const row of results) {
-            const key = `${row.exam_id}_${row.attempt_type}`;
-            attempts[key] = row.attempt_count;
+            attempts[`${row.exam_id}_${row.attempt_type}`] = row.attempt_count;
         }
-
         return Response.json(attempts, { status: 200 });
     } catch (error) {
         console.error('Failed to fetch attempts:', error);
@@ -33,26 +29,26 @@ export async function GET(request: Request) {
     }
 }
 
-// POST handler to save/update an attempt
 export async function POST(request: Request) {
+    if (!authConfigured()) return authNotConfigured();
+    const user = await requireUser(request);
+    if (!user) return unauthorized();
     try {
         const body = await request.json();
-        const { userId, examId, type } = body;
-
-        if (!userId || !examId || !type) {
-             return Response.json({ error: 'Missing required fields' }, { status: 400 });
+        const { examId, type } = body || {};
+        if (!examId || (type !== 'practice' && type !== 'paid')) {
+             return Response.json({ error: 'examId and a valid type are required' }, { status: 400 });
         }
-
-        // Use INSERT ... ON CONFLICT to either create a new attempt record or increment an existing one.
+        if (type === 'paid' && user.type === 'free') {
+             return Response.json({ error: 'Premium account required for certification exams' }, { status: 403 });
+        }
         await sql`
             INSERT INTO user_attempts (user_id, exam_id, attempt_type, attempt_count)
-            VALUES (${userId}, ${examId}, ${type}, 1)
+            VALUES (${user.id}, ${examId}, ${type}, 1)
             ON CONFLICT (user_id, exam_id, attempt_type)
             DO UPDATE SET attempt_count = user_attempts.attempt_count + 1;
         `;
-        
         return Response.json({ message: 'Attempt saved successfully' }, { status: 200 });
-
     } catch (error) {
         console.error('Failed to save attempt:', error);
         return Response.json({ error: 'Failed to save attempt' }, { status: 500 });

@@ -2,6 +2,7 @@
 import sql from '../lib/db';
 import { GoogleGenAI, Type } from "@google/genai";
 import { Question } from '../types';
+import { authConfigured, authNotConfigured, requireUser, unauthorized } from '../lib/auth';
 
 export const config = { runtime: 'edge' };
 
@@ -40,6 +41,10 @@ async function generateWithGemini(topic: string, count: number): Promise<Questio
 }
 
 export async function GET(request: Request) {
+    // Signed-in users only: anonymous calls could burn Gemini quota/cost.
+    if (!authConfigured()) return authNotConfigured();
+    const user = await requireUser(request);
+    if (!user) return unauthorized();
     const { searchParams } = new URL(request.url);
     const examId = searchParams.get('examId');
 

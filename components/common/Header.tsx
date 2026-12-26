@@ -55,8 +55,16 @@ const Header: React.FC = () => {
                       <div className="px-4 py-2 border-b dark:border-gray-700">
                         <p className="text-sm text-gray-700 dark:text-gray-300">Signed in as</p>
                         <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{user.name}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{user.email}</p>
                         <p className="text-xs text-primary-600 dark:text-primary-400 capitalize">{user.type} User</p>
                       </div>
+                      <button
+                        onClick={() => { navigate('/profile'); setIsMenuOpen(false); }}
+                        className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center"
+                      >
+                        <User className="w-4 h-4 mr-2" />
+                        My Profile
+                      </button>
                       <button
                         onClick={handleLogout}
                         className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center"

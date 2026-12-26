@@ -1,0 +1,178 @@
+// Vercel serverless function: /api/auth
+// Admin-first registration:
+//   1. While no admin exists, public registration is CLOSED. The only way in
+//      is action=bootstrap with the ADMIN_BOOTSTRAP_CODE env secret — this
+//      creates the first (admin) account. Set the code in Vercel, register,
+//      then remove/rotate the env var.
+//   2. Once an admin exists, anyone may register — always as role=free.
+//      Premium/admin are granted only by an admin (see /api/admin-users).
+// Login: email + password, generic errors, lockout after repeated failures.
+import sql from '../lib/db';
+import {
+  authConfigured,
+  authNotConfigured,
+  bootstrapConfigured,
+  clearedCookie,
+  DUMMY_HASH,
+  hashPassword,
+  requireUser,
+  sessionCookie,
+  timingSafeStringEqual,
+  validEmail,
+  validName,
+  validPassword,
+  verifyPassword,
+  SessionUser,
+} from '../lib/auth';
+
+export const config = { runtime: 'edge' };
+
+const MAX_FAILED_LOGINS = 8;
+const LOCK_MINUTES = 15;
+
+async function hasAdmin(): Promise<boolean> {
+  const rows = await sql`SELECT 1 FROM users WHERE role = 'admin' LIMIT 1`;
+  return rows.length > 0;
+}
+
+function publicUser(row: any): SessionUser {
+  return { id: row.id, email: row.email, name: row.name, type: row.role };
+}
+
+async function signedInResponse(row: any, status = 200) {
+  const user = publicUser(row);
+  return Response.json(
+    { user },
+    { status, headers: { 'Set-Cookie': await sessionCookie(user, row.token_version ?? 0) } },
+  );
+}
+
+export async function GET(request: Request) {
+  const action = new URL(request.url).searchParams.get('action') || 'status';
+  if (!authConfigured()) {
+    return Response.json({ configured: false, hasAdmin: false, user: null });
+  }
+  try {
+    if (action === 'me') {
+      const user = await requireUser(request);
+      return Response.json({ configured: true, hasAdmin: await hasAdmin(), user });
+    }
+    return Response.json({ configured: true, hasAdmin: await hasAdmin(), user: null });
+  } catch (error) {
+    console.error('auth status failed:', error);
+    return Response.json({ configured: false, hasAdmin: false, user: null, error: 'Database unavailable — run schema.sql' }, { status: 503 });
+  }
+}
+
+export async function POST(request: Request) {
+  if (!authConfigured()) return authNotConfigured();
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: 'Invalid request' }, { status: 400 });
+  }
+  const { action } = body || {};
+
+  try {
+    if (action === 'logout') {
+      const user = await requireUser(request);
+      if (user) {
+        // Revoke every outstanding cookie for this account.
+        await sql`UPDATE users SET token_version = token_version + 1 WHERE id = ${user.id}`;
+      }
+      return Response.json(
+        { ok: true },
+        { headers: { 'Set-Cookie': clearedCookie() } },
+      );
+    }
+
+    if (action === 'bootstrap' || action === 'register') {
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const { name, password } = body;
+      if (!validName(name)) return Response.json({ error: 'Enter your full name' }, { status: 400 });
+      if (!validEmail(email)) return Response.json({ error: 'Enter a valid email address' }, { status: 400 });
+      if (!validPassword(password))
+        return Response.json({ error: 'Password must be at least 10 characters' }, { status: 400 });
+
+      const adminExists = await hasAdmin();
+
+      if (action === 'bootstrap') {
+        if (adminExists)
+          return Response.json({ error: 'Admin account already exists. Sign in instead.' }, { status: 409 });
+        if (!bootstrapConfigured())
+          return Response.json(
+            { error: 'Set ADMIN_BOOTSTRAP_CODE (12+ characters) in Vercel env vars, redeploy, then create the admin account.' },
+            { status: 503 },
+          );
+        if (typeof body.setupCode !== 'string' || !timingSafeStringEqual(body.setupCode, process.env.ADMIN_BOOTSTRAP_CODE as string))
+          return Response.json({ error: 'Incorrect setup code' }, { status: 403 });
+      } else if (!adminExists) {
+        // Admin registers first; user registration opens only after that.
+        return Response.json(
+          { error: 'Registration is not open yet — the admin account must be created first.' },
+          { status: 409 },
+        );
+      }
+
+      const passwordHash = await hashPassword(password);
+      const isBootstrap = action === 'bootstrap';
+      try {
+        const rows = await sql`
+          INSERT INTO users (email, name, password_hash, role, bootstrap_admin)
+          VALUES (${email}, ${name.trim()}, ${passwordHash}, ${isBootstrap ? 'admin' : 'free'}, ${isBootstrap})
+          RETURNING id, email, name, role, token_version`;
+        return signedInResponse(rows[0], 201);
+      } catch (error: any) {
+        // Unique email, or the single-bootstrap-admin index (concurrent setup).
+        if (String(error?.message || '').includes('duplicate key') || error?.code === '23505')
+          return Response.json(
+            { error: isBootstrap ? 'Admin account already exists, or this email is registered.' : 'This email is already registered. Sign in instead.' },
+            { status: 409 },
+          );
+        throw error;
+      }
+    }
+
+    if (action === 'login') {
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const { password } = body;
+      if (!validEmail(email) || typeof password !== 'string' || !password)
+        return Response.json({ error: 'Invalid email or password' }, { status: 401 });
+
+      const rows = await sql`
+        SELECT id, email, name, role, password_hash, disabled, token_version,
+               failed_logins, locked_until
+        FROM users WHERE email = ${email} LIMIT 1`;
+      const row = rows[0];
+
+      if (row?.locked_until && new Date(row.locked_until).getTime() > Date.now())
+        return Response.json(
+          { error: `Too many failed attempts. Try again in ${LOCK_MINUTES} minutes.` },
+          { status: 429 },
+        );
+
+      const ok = await verifyPassword(password, row?.password_hash || DUMMY_HASH);
+      if (!row || !ok || row.disabled) {
+        if (row && !row.disabled) {
+          await sql`
+            UPDATE users SET
+              failed_logins = failed_logins + 1,
+              locked_until = CASE WHEN failed_logins + 1 >= ${MAX_FAILED_LOGINS}
+                                  THEN NOW() + (${LOCK_MINUTES} * INTERVAL '1 minute')
+                                  ELSE locked_until END
+            WHERE id = ${row.id}`;
+        }
+        return Response.json({ error: 'Invalid email or password' }, { status: 401 });
+      }
+
+      await sql`UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ${row.id}`;
+      return signedInResponse(row);
+    }
+
+    return Response.json({ error: 'Unknown action' }, { status: 400 });
+  } catch (error) {
+    console.error('auth failed:', error);
+    return Response.json({ error: 'Authentication failed. Check database setup (schema.sql).' }, { status: 500 });
+  }
+}

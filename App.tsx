@@ -10,6 +10,7 @@ import AdminPage from './pages/AdminPage';
 import LoginPage from './pages/LoginPage';
 import CertificatePage from './pages/CertificatePage';
 import InstructionsPage from './pages/InstructionsPage';
+import ProfilePage from './pages/ProfilePage';
 
 const App: React.FC = () => {
   return (
@@ -22,7 +23,10 @@ const App: React.FC = () => {
 };
 
 const Main: React.FC = () => {
-  const { user } = useAppContext();
+  const { user, isAuthLoading } = useAppContext();
+  if (isAuthLoading) {
+    return <div className="min-h-screen flex items-center justify-center text-gray-500">Loading…</div>;
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -35,7 +39,8 @@ const Main: React.FC = () => {
           <Route path="/results" element={user ? <ResultsPage /> : <Navigate to="/login" />} />
           <Route path="/certificate" element={user ? <CertificatePage /> : <Navigate to="/login" />} />
           <Route path="/instructions" element={user ? <InstructionsPage /> : <Navigate to="/login" />} />
-          <Route path="/admin" element={user && user.type === 'admin' ? <AdminPage /> : <Navigate to="/dashboard" />} />
+          <Route path="/profile" element={user ? <ProfilePage /> : <Navigate to="/login" />} />
+          <Route path="/admin" element={!user ? <Navigate to="/login" /> : user.type === 'admin' ? <AdminPage /> : <Navigate to="/dashboard" />} />
           <Route path="*" element={<Navigate to={user ? "/dashboard" : "/login"} />} />
         </Routes>
       </main>

@@ -1,13 +1,37 @@
 import React, { useState, useEffect } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { ExamConfig } from '../types';
-import { Save, Settings } from 'lucide-react';
+import { Save, Settings, Users } from 'lucide-react';
+import QuestionBankAdmin from '../components/admin/QuestionBankAdmin';
 
 const AdminPage: React.FC = () => {
   const { exams, updateExam } = useAppContext();
   const [selectedExamId, setSelectedExamId] = useState<string>('');
   const [currentConfig, setCurrentConfig] = useState<ExamConfig | null>(null);
   const [isSaved, setIsSaved] = useState(false);
+  const [users, setUsers] = useState<any[]>([]);
+  const [userError, setUserError] = useState('');
+
+  const loadUsers = async () => {
+    try {
+      const res = await fetch('/api/admin-users');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to load users');
+      setUsers(data.users || []);
+    } catch (e: any) { setUserError(e?.message || 'Failed to load users'); }
+  };
+  useEffect(() => { loadUsers(); }, []);
+
+  const setRole = async (userId: string, role: string) => {
+    setUserError('');
+    const res = await fetch('/api/admin-users', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId, role }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { setUserError(data.error || 'Failed to update role'); return; }
+    loadUsers();
+  };
 
   useEffect(() => {
     if (exams.length > 0 && !selectedExamId) {
@@ -108,6 +132,39 @@ const AdminPage: React.FC = () => {
           </form>
         )}
       </div>
+
+      <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md mt-8">
+        <h2 className="text-xl font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+          <Users className="w-5 h-5" /> Users &amp; roles
+        </h2>
+        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+          Registration always creates a free account. Grant premium (certification exams) or admin here.
+        </p>
+        {userError && <p className="mt-3 text-sm text-red-600 dark:text-red-400">{userError}</p>}
+        <div className="mt-4 divide-y dark:divide-gray-700">
+          {users.map((u) => (
+            <div key={u.id} className="py-3 flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="font-medium text-gray-900 dark:text-white truncate">{u.name}</p>
+                <p className="text-sm text-gray-500 dark:text-gray-400 truncate">{u.email}{u.disabled ? ' · disabled' : ''}</p>
+              </div>
+              <select
+                value={u.role}
+                onChange={(e) => setRole(u.id, e.target.value)}
+                className="rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white text-sm"
+                aria-label={`Role for ${u.email}`}
+              >
+                <option value="free">Free</option>
+                <option value="premium">Premium</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+          ))}
+          {users.length === 0 && !userError && <p className="py-3 text-sm text-gray-500">No users yet.</p>}
+        </div>
+      </div>
+
+      <QuestionBankAdmin />
     </div>
   );
 };

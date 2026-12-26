@@ -1,70 +1,141 @@
-
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
-import { User, Award, Shield } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import { TRAINER_PROFILE } from '../constants';
+import { mockApi, AuthStatus } from '../services/mockApi';
 
-type UserType = 'free' | 'premium' | 'admin';
+// Real email + password login. Registration flow is admin-first:
+// until the admin account exists, only the admin setup form is shown
+// (requires the server setup code); afterwards users register as free.
+type Mode = 'login' | 'register' | 'setup';
+
+const inputCls =
+  'mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white shadow-sm focus:border-primary-500 focus:ring-primary-500 sm:text-sm px-3 py-2 border';
 
 const LoginPage: React.FC = () => {
-  const { login } = useAppContext();
+  const { login, register, bootstrapAdmin, user } = useAppContext();
   const navigate = useNavigate();
-  const [loadingType, setLoadingType] = useState<UserType | null>(null);
+  const [status, setStatus] = useState<AuthStatus | null>(null);
+  const [mode, setMode] = useState<Mode>('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [setupCode, setSetupCode] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const handleLogin = async (type: UserType) => {
-    setLoadingType(type);
-    await login(type);
-    setLoadingType(null);
-    navigate('/dashboard');
+  useEffect(() => {
+    mockApi.authStatus().then((s) => {
+      setStatus(s);
+      if (s.configured && !s.hasAdmin) setMode('setup');
+    });
+  }, []);
+
+  useEffect(() => {
+    if (user) navigate('/dashboard');
+  }, [user, navigate]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      if (mode === 'setup') await bootstrapAdmin(name, email, password, setupCode);
+      else if (mode === 'register') await register(name, email, password);
+      else await login(email, password);
+      navigate('/dashboard');
+    } catch (err: any) {
+      setError(err?.message || 'Something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
+    }
   };
-
-  const LoginButton: React.FC<{ type: UserType; icon: React.ReactNode; label: string; description: string }> = ({ type, icon, label, description }) => (
-    <button
-      onClick={() => handleLogin(type)}
-      disabled={loadingType !== null}
-      className="flex flex-col items-center justify-center w-full p-6 text-center bg-white dark:bg-gray-800 rounded-lg shadow-md hover:shadow-xl hover:scale-105 transform transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed border-2 border-transparent hover:border-primary-500"
-    >
-      <div className="mb-4 text-primary-500">{icon}</div>
-      <h3 className="text-xl font-semibold text-gray-800 dark:text-white">{label}</h3>
-      <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">{description}</p>
-      {loadingType === type && (
-        <div className="mt-4">
-            <div className="w-6 h-6 border-2 border-t-2 border-gray-200 border-t-primary-600 rounded-full animate-spin"></div>
-        </div>
-      )}
-    </button>
-  );
 
   return (
     <div className="flex items-center justify-center min-h-[calc(100vh-10rem)]">
-      <div className="max-w-4xl w-full mx-auto p-4">
-        <div className="text-center mb-10">
-          <h1 className="text-4xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-5xl">Concrete Sampoorna</h1>
-          <p className="mt-4 text-lg text-gray-600 dark:text-gray-300">
-            Concrete QA/QC Academy by Manoj Balakrishnan. Select a profile to practise mix design, testing, ready-mix, precast and durability exams.
+      <div className="max-w-md w-full mx-auto p-4">
+        <div className="text-center mb-8">
+          <h1 className="text-4xl font-bold tracking-tight text-gray-900 dark:text-white">Concrete Sampoorna</h1>
+          <p className="mt-3 text-gray-600 dark:text-gray-300">
+            Concrete QA/QC Academy by Manoj Balakrishnan — mix design, testing, ready-mix, precast and durability exams.
           </p>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <LoginButton 
-            type="free" 
-            icon={<User size={48} />} 
-            label="Free User" 
-            description="Access practice exams with limited attempts." 
-          />
-          <LoginButton 
-            type="premium" 
-            icon={<Award size={48} />} 
-            label="Premium User" 
-            description="Unlimited practice and access to paid certification exams." 
-          />
-          <LoginButton 
-            type="admin" 
-            icon={<Shield size={48} />} 
-            label="Admin" 
-            description="Manage exams, questions, and system configurations." 
-          />
+
+        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
+          {status && !status.configured ? (
+            <div className="text-sm text-gray-700 dark:text-gray-300 space-y-2">
+              <p className="font-semibold flex items-center gap-2"><Shield className="w-4 h-4" /> Sign-in is being set up</p>
+              <p>
+                Authentication is not configured on the server yet. The admin must set
+                DATABASE_URL and AUTH_SECRET, run the database schema, then create the
+                admin account here first — user registration opens after that.
+              </p>
+            </div>
+          ) : (
+            <>
+              {mode === 'setup' ? (
+                <div className="mb-4 text-sm text-gray-700 dark:text-gray-300">
+                  <p className="font-semibold flex items-center gap-2"><Shield className="w-4 h-4" /> Create the admin account first</p>
+                  <p className="mt-1">No admin exists yet, so registration is closed. Enter the server setup code to create the admin account; user registration opens afterwards.</p>
+                </div>
+              ) : (
+                <div className="flex mb-4 rounded-md overflow-hidden border dark:border-gray-600">
+                  {(['login', 'register'] as Mode[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => { setMode(m); setError(''); }}
+                      className={`flex-1 py-2 text-sm font-medium ${mode === m ? 'bg-primary-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300'}`}
+                    >
+                      {m === 'login' ? 'Sign in' : 'Register'}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <form onSubmit={submit} className="space-y-4">
+                {mode !== 'login' && (
+                  <div>
+                    <label htmlFor="name" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Full name</label>
+                    <input id="name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
+                  </div>
+                )}
+                <div>
+                  <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Email</label>
+                  <input id="email" type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+                </div>
+                <div>
+                  <label htmlFor="password" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Password</label>
+                  <input
+                    id="password" type="password" className={inputCls} value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    minLength={mode === 'login' ? undefined : 10} required
+                  />
+                  {mode !== 'login' && <p className="mt-1 text-xs text-gray-500">At least 10 characters.</p>}
+                </div>
+                {mode === 'setup' && (
+                  <div>
+                    <label htmlFor="setupCode" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Admin setup code</label>
+                    <input id="setupCode" type="password" className={inputCls} value={setupCode} onChange={(e) => setSetupCode(e.target.value)} autoComplete="off" required />
+                  </div>
+                )}
+                {error && <p className="text-sm text-red-600 dark:text-red-400" role="alert">{error}</p>}
+                <button
+                  type="submit" disabled={busy}
+                  className="w-full py-2 px-4 rounded-md bg-primary-600 hover:bg-primary-700 text-white font-medium disabled:opacity-50"
+                >
+                  {busy ? 'Please wait…' : mode === 'setup' ? 'Create admin account' : mode === 'register' ? 'Create free account' : 'Sign in'}
+                </button>
+                {mode === 'register' && (
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Free account: practice exams with limited attempts. Premium/certification access is granted by the admin.</p>
+                )}
+              </form>
+            </>
+          )}
         </div>
+
         <div className="mt-10 text-center">
           <p className="text-sm uppercase tracking-wide text-gray-500 dark:text-gray-400">Your trainer</p>
           <p className="mt-2 text-lg font-semibold text-gray-900 dark:text-white">{TRAINER_PROFILE.name}</p>

@@ -1,50 +1,75 @@
-import { User, Attempts } from '../types';
+import { Attempts, User } from '../types';
 
-// The login functionality remains mocked as we don't have a full auth system.
-const MOCK_USERS: { [key: string]: User } = {
-    free: { id: 1, name: 'Free User', type: 'free' },
-    premium: { id: 2, name: 'Premium User', type: 'premium' },
-    admin: { id: 3, name: 'Admin', type: 'admin' },
-};
+// Real API client (formerly mockApi). Auth is server-side: the session lives
+// in an HttpOnly cookie set by /api/auth — no token is stored in JS, so XSS
+// cannot steal it, and the client can never choose its own role.
+async function authPost(body: Record<string, unknown>): Promise<User> {
+  const res = await fetch('/api/auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Authentication failed');
+  return data.user as User;
+}
 
-const FAKE_DELAY = 200;
+export interface AuthStatus {
+  configured: boolean;
+  hasAdmin: boolean;
+  user: User | null;
+}
 
 export const mockApi = {
-  login: (type: 'free' | 'premium' | 'admin'): Promise<User> => {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve(MOCK_USERS[type]);
-      }, FAKE_DELAY);
-    });
+  authStatus: async (): Promise<AuthStatus> => {
+    try {
+      const res = await fetch('/api/auth?action=me');
+      if (!res.ok) return { configured: false, hasAdmin: false, user: null };
+      return await res.json();
+    } catch {
+      return { configured: false, hasAdmin: false, user: null };
+    }
   },
 
-  fetchUserAttempts: async (userId: number): Promise<Attempts> => {
+  login: (email: string, password: string) =>
+    authPost({ action: 'login', email, password }),
+
+  register: (name: string, email: string, password: string) =>
+    authPost({ action: 'register', name, email, password }),
+
+  // First-run only: creates the admin account with the server setup code.
+  bootstrapAdmin: (name: string, email: string, password: string, setupCode: string) =>
+    authPost({ action: 'bootstrap', name, email, password, setupCode }),
+
+  logout: async (): Promise<void> => {
+    await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    }).catch(() => undefined);
+  },
+
+  fetchUserAttempts: async (): Promise<Attempts> => {
     try {
-      const response = await fetch(`/api/attempts?userId=${userId}`);
-      if (!response.ok) {
-        throw new Error('Failed to fetch attempts');
-      }
+      const response = await fetch('/api/attempts');
+      if (!response.ok) throw new Error('Failed to fetch attempts');
       return await response.json();
     } catch (error) {
-      console.error("Error fetching user attempts:", error);
+      console.error('Error fetching user attempts:', error);
       return {};
     }
   },
 
-  saveUserAttempt: async (userId: number, examId: string, type: 'practice' | 'paid'): Promise<void> => {
-     try {
-       const response = await fetch('/api/attempts', {
-         method: 'POST',
-         headers: {
-           'Content-Type': 'application/json',
-         },
-         body: JSON.stringify({ userId, examId, type }),
-       });
-       if (!response.ok) {
-         throw new Error('Failed to save attempt');
-       }
-     } catch (error) {
-       console.error(`Error saving attempt for user ${userId}:`, error);
-     }
-  }
+  saveUserAttempt: async (examId: string, type: 'practice' | 'paid'): Promise<void> => {
+    try {
+      const response = await fetch('/api/attempts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ examId, type }),
+      });
+      if (!response.ok) throw new Error('Failed to save attempt');
+    } catch (error) {
+      console.error('Error saving attempt:', error);
+    }
+  },
 };
