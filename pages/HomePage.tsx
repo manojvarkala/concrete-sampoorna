@@ -9,7 +9,7 @@ import Logo from '../components/common/Logo';
 import BookstoreSection from '../components/home/BookstoreSection';
 import { CONCRETE_EXAMS } from '../data/concreteSubjects';
 import { SYLLABUS } from '../data/syllabus';
-import { APP_TAGLINE, TRAINER_PROFILE } from '../constants';
+import { APP_TAGLINE } from '../constants';
 import { useAppContext } from '../context/AppContext';
 
 /** Per-subject presentation detail for the large course cards. */
@@ -147,15 +147,9 @@ const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* ---------- Trainer ---------- */}
-      <section className="mt-16 rounded-3xl bg-white p-8 text-center shadow-card dark:bg-slate-900">
-        <p className="text-xs font-bold uppercase tracking-[.25em] text-gold-600">Your trainer</p>
-        <h2 className="mt-2 text-2xl font-extrabold">{TRAINER_PROFILE.name}</h2>
-        <p className="text-slate-600 dark:text-slate-300">{TRAINER_PROFILE.title} · {TRAINER_PROFILE.role}</p>
-        <p className="mt-1 text-sm text-slate-500">{TRAINER_PROFILE.qualifications} · 20+ years in concrete QA/QC — ready-mix, precast, marine and cement.</p>
-        <Link to="/about" className="mt-4 inline-block rounded-xl bg-primary-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-800">About Exam Sampoorna</Link>
-      </section>
-
+      {/* Trainer details live on /trainers only (data/trainers.ts) —
+          deliberately not on the home page, so trainers can be added
+          without changing this page. */}
       <BookstoreSection />
 
       <section className="mt-16 flex items-start gap-3 rounded-2xl bg-slate-200/60 p-5 text-xs leading-relaxed text-slate-600 dark:bg-slate-900 dark:text-slate-400">

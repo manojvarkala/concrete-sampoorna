@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { BookOpen, HelpCircle, Home, Info, LayoutDashboard, LogIn, LogOut, Shield, User } from 'lucide-react';
+import { BookOpen, HelpCircle, Home, Info, LayoutDashboard, LogIn, LogOut, Shield, User, Users } from 'lucide-react';
 import Logo from './Logo';
 import { useAppContext } from '../../context/AppContext';
 import { APP_TITLE, BRAND_NAME } from '../../constants';
@@ -21,6 +21,7 @@ const Header: React.FC = () => {
         <nav className="flex items-center gap-1">
             <NavLink to="/" end className={link}><Home className="h-4 w-4" />Home</NavLink>
             <NavLink to="/bookstore" className={link}><BookOpen className="h-4 w-4" />Bookstore</NavLink>
+            <NavLink to="/trainers" className={link}><Users className="h-4 w-4" />Trainers</NavLink>
             <NavLink to="/about" className={link}><Info className="h-4 w-4" />About</NavLink>
             {!user && <NavLink to="/login" className="ml-2 flex items-center gap-1.5 rounded-lg bg-gold-500 px-3 py-2 text-sm font-bold text-primary-950 hover:bg-gold-400"><LogIn className="h-4 w-4" />Sign in</NavLink>}
         {user && (<>

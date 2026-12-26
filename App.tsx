@@ -13,6 +13,7 @@ import InstructionsPage from './pages/InstructionsPage';
 import ProfilePage from './pages/ProfilePage';
 import HomePage from './pages/HomePage';
 import PolicyPage from './pages/PolicyPage';
+import TrainersPage from './pages/TrainersPage';
 import BookstoreSection from './components/home/BookstoreSection';
 import { Link } from 'react-router-dom';
 
@@ -44,6 +45,7 @@ const Main: React.FC = () => {
           <Route path="/refund" element={<PolicyPage page="refund" />} />
           <Route path="/disclaimer" element={<PolicyPage page="disclaimer" />} />
           <Route path="/bookstore" element={<div className="mx-auto max-w-7xl"><BookstoreSection /></div>} />
+          <Route path="/trainers" element={<TrainersPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/dashboard" element={user ? <DashboardPage /> : <Navigate to="/login" />} />
           <Route path="/exam/:examId/:type" element={user ? <ExamPage /> : <Navigate to="/login" />} />
@@ -59,7 +61,7 @@ const Main: React.FC = () => {
         <p className="font-semibold text-white">Concrete Sampoorna <span className="text-gold-400">· Exam Sampoorna</span></p>
         <p className="mt-1 text-xs">Practice free. Certify when ready. Certificates only for passed certification exams.</p>
         <nav className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs">
-          {[['/about','About Us'],['/privacy','Privacy Policy'],['/terms','Terms of Use'],['/refund','Refund Policy'],['/disclaimer','Disclaimer'],['/bookstore','Bookstore']].map(([to,label]) => (
+          {[['/about','About Us'],['/trainers','Trainers'],['/privacy','Privacy Policy'],['/terms','Terms of Use'],['/refund','Refund Policy'],['/disclaimer','Disclaimer'],['/bookstore','Bookstore']].map(([to,label]) => (
             <Link key={to} to={to} className="hover:text-gold-400">{label}</Link>
           ))}
         </nav>

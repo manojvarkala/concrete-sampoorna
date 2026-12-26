@@ -425,3 +425,74 @@ CREATE TABLE IF NOT EXISTS questions_cache_by_track (
 ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS nationality VARCHAR(80);
 ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS standards_track_confirmed
     BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- =====================================================================
+-- MODULE: trainers (additive, 2026-12-26)
+-- Trainer details are NOT shown on the home page; they live on /trainers.
+-- Today the page renders data/trainers.ts (append an entry to add a
+-- trainer). These tables mirror that shape so an admin UI/API can later
+-- add/edit/deactivate trainers without restructuring: same slug, subjects
+-- and standards_tracks; is_active=FALSE hides a trainer without deleting.
+-- Assignment joins link trainers to exams/courses they teach or examine.
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS trainers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    slug VARCHAR(120) NOT NULL UNIQUE,       -- stable public id, matches data/trainers.ts
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL, -- optional login link
+    name VARCHAR(120) NOT NULL,
+    title VARCHAR(160) NOT NULL DEFAULT 'Trainer, Concrete Sampoorna',
+    role VARCHAR(200) NOT NULL,
+    qualifications VARCHAR(300),
+    bio TEXT,
+    subjects JSONB NOT NULL DEFAULT '[]'::jsonb,         -- subject titles
+    standards_tracks JSONB NOT NULL DEFAULT '["both"]'::jsonb, -- indian|international|both
+    location VARCHAR(120),
+    years_experience INT CHECK (years_experience IS NULL OR years_experience BETWEEN 0 AND 70),
+    avatar_url TEXT,
+    linkedin_url TEXT,
+    is_founder BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    sort_order INT NOT NULL DEFAULT 0,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb, -- future fields land here first
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS trainers_active_order_idx
+    ON trainers (is_active, sort_order);
+
+CREATE TABLE IF NOT EXISTS trainer_exams (
+    trainer_id UUID NOT NULL REFERENCES trainers(id) ON DELETE CASCADE,
+    exam_id UUID NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+    assignment_role VARCHAR(40) NOT NULL DEFAULT 'trainer'
+        CHECK (assignment_role IN ('trainer','examiner','reviewer','lead')),
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (trainer_id, exam_id, assignment_role)
+);
+CREATE TABLE IF NOT EXISTS trainer_courses (
+    trainer_id UUID NOT NULL REFERENCES trainers(id) ON DELETE CASCADE,
+    course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    assignment_role VARCHAR(40) NOT NULL DEFAULT 'trainer'
+        CHECK (assignment_role IN ('trainer','examiner','reviewer','lead')),
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (trainer_id, course_id, assignment_role)
+);
+
+-- Seed the founder trainer (mirrors data/trainers.ts). DO NOTHING on
+-- conflict so re-running schema never overwrites later admin edits.
+INSERT INTO trainers (slug, name, title, role, qualifications, bio,
+    subjects, standards_tracks, location, years_experience,
+    is_founder, is_active, sort_order)
+VALUES ('manoj-balakrishnan', 'Manoj Balakrishnan',
+    'Founder, Concrete Sampoorna', 'QA/QC Manager | Concrete Technologist',
+    'M.Phil., M.Sc. Marine Geology (University of Kerala)',
+    '20+ years in concrete QA/QC — ready-mix, precast, marine and cement.',
+    '["Mix Design","Concrete Testing","Ready-Mix QC","Precast / Prestressed","Durability & Marine","Materials","ISO / NCR","Site QC"]'::jsonb,
+    '["indian","international","both"]'::jsonb,
+    'Abu Dhabi, UAE', 20, TRUE, TRUE, 1)
+ON CONFLICT (slug) DO NOTHING;
+
+DROP TRIGGER IF EXISTS trainers_set_updated_at ON trainers;
+CREATE TRIGGER trainers_set_updated_at BEFORE UPDATE ON trainers
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();

@@ -16,6 +16,7 @@ new `api/<name>.ts` + new page/route + one entry in `modules/registry.ts`.
 | certificates | ready | `certificates` | `/api/certificates` GET/POST, public `?verify=` | `/certificate`, `/profile` |
 | payments | placeholder | `plans`, `orders`, `payments`, `entitlements`, `webhook_events` | `/api/payments` (checkout 501) | `/profile` plan section |
 | courses | placeholder | `courses`, `course_modules`, `lessons`, `enrollments`, `lesson_progress` | — | — |
+| trainers | ready | `trainers`, `trainer_exams`, `trainer_courses` | — (admin API later) | `/trainers` |
 | question-bank | ready | `question_bank` | `/api/admin-question-bank` | `/admin` |
 | notifications | planned | `notifications` | — | — |
 | analytics | planned | `audit_log` (+ reads others) | — | — |
@@ -41,6 +42,17 @@ Source of truth in code: `modules/registry.ts`.
   `users.role='premium'` (`lib/entitlements.ts`), so every existing role
   check keeps working. Entitlements also cover future per-exam /
   per-course access (`exam:<id>`, `course:<id>`) without new tables.
+
+## Trainers — adding more trainers
+
+Trainer details are **not on the home page** (Manoj, 2026-12-26); they
+live on the public `/trainers` page. To add a trainer today, append one
+entry to `data/trainers.ts` (`slug`, name/title/role, qualifications, bio,
+`subjects`, `standardsTracks`, `isActive`, `sortOrder`) — the page renders
+every active entry automatically. The additive `trainers` table mirrors
+those fields (plus `trainer_exams`/`trainer_courses` assignment joins), so
+a future admin UI/API can add/edit/deactivate trainers in the DB with no
+restructure; `data/trainers.ts` then becomes seed/fallback.
 
 ## Payments — switching it on later (no restructure needed)
 

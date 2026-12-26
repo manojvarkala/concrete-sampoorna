@@ -100,6 +100,16 @@ export const MODULES: ModuleDefinition[] = [
       'flagged. Only status=approved rows may be served; Gemini = fallback.',
   },
   {
+    id: 'trainers',
+    title: 'Trainers (profiles, subject assignments)',
+    status: 'ready',
+    tables: ['trainers', 'trainer_exams', 'trainer_courses'],
+    routes: ['/trainers'],
+    notes: 'Public page renders data/trainers.ts (append an entry to add a ' +
+      'trainer). Schema tables mirror those fields for a future admin ' +
+      'UI/API. Trainer details are not shown on the home page.',
+  },
+  {
     id: 'notifications',
     title: 'Notifications (in-app / email / WhatsApp)',
     status: 'planned',

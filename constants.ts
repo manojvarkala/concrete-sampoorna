@@ -1,3 +1,5 @@
+import { TRAINERS } from './data/trainers';
+
 export const APP_TITLE = "Concrete Sampoorna";
 export const APP_SUBTITLE = "Concrete QA/QC Exams by Exam Sampoorna";
 export const BRAND_NAME = "Exam Sampoorna";
@@ -6,11 +8,15 @@ export const APP_TAGLINE =
 export const FREE_PRACTICE_LIMIT = 10;
 export const PAID_EXAM_LIMIT = 3;
 
+// Trainer profiles live in data/trainers.ts (add trainers there / later via
+// admin). This legacy export = the founder entry, for login/about pages.
+// Trainer details are NOT shown on the home page; see /trainers.
+const founder = TRAINERS.find((t) => t.isFounder) ?? TRAINERS[0];
 export const TRAINER_PROFILE = {
-  name: 'Manoj Balakrishnan',
-  title: 'Founder, Concrete Sampoorna',
-  role: 'QA/QC Manager | Concrete Technologist',
-  qualifications: 'M.Phil., M.Sc. Marine Geology (University of Kerala)',
+  name: founder.name,
+  title: founder.title,
+  role: founder.role,
+  qualifications: founder.qualifications ?? '',
 };
 
 export const CERTIFICATE_CONFIG = {
