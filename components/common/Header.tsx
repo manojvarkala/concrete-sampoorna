@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { GraduationCap, HelpCircle, LayoutDashboard, LogOut, Shield, User } from 'lucide-react';
+import { BookOpen, HelpCircle, Home, Info, LayoutDashboard, LogIn, LogOut, Shield, User } from 'lucide-react';
+import Logo from './Logo';
 import { useAppContext } from '../../context/AppContext';
 import { APP_TITLE, BRAND_NAME } from '../../constants';
 
@@ -9,16 +10,20 @@ const Header: React.FC = () => {
   const { user, logout } = useAppContext();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const handleLogout = () => { logout(); navigate('/login'); setOpen(false); };
+  const handleLogout = () => { logout(); navigate('/'); setOpen(false); };
   return (
     <header className="sticky top-0 z-40 bg-primary-900 text-white shadow-lg">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <NavLink to="/" className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold-500 text-primary-950"><GraduationCap className="h-6 w-6" /></span>
+          <Logo size={42} />
           <span className="leading-tight"><span className="block text-lg font-extrabold">{APP_TITLE}</span><span className="block text-[11px] font-semibold uppercase tracking-[.2em] text-gold-400">{BRAND_NAME}</span></span>
         </NavLink>
-        {user && (
-          <nav className="flex items-center gap-1">
+        <nav className="flex items-center gap-1">
+            <NavLink to="/" end className={link}><Home className="h-4 w-4" />Home</NavLink>
+            <NavLink to="/bookstore" className={link}><BookOpen className="h-4 w-4" />Bookstore</NavLink>
+            <NavLink to="/about" className={link}><Info className="h-4 w-4" />About</NavLink>
+            {!user && <NavLink to="/login" className="ml-2 flex items-center gap-1.5 rounded-lg bg-gold-500 px-3 py-2 text-sm font-bold text-primary-950 hover:bg-gold-400"><LogIn className="h-4 w-4" />Sign in</NavLink>}
+        {user && (<>
             <NavLink to="/dashboard" className={link}><LayoutDashboard className="h-4 w-4" />Dashboard</NavLink>
             <NavLink to="/instructions" className={link}><HelpCircle className="h-4 w-4" />Help</NavLink>
             {user.type === 'admin' && <NavLink to="/admin" className={link}><Shield className="h-4 w-4" />Admin</NavLink>}
@@ -35,8 +40,8 @@ const Header: React.FC = () => {
                 </div>
               )}
             </div>
+        </>)}
           </nav>
-        )}
       </div>
     </header>
   );

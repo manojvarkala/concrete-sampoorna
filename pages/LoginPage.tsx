@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { Shield } from 'lucide-react';
-import { TRAINER_PROFILE } from '../constants';
+import { APP_TAGLINE, TRAINER_PROFILE } from '../constants';
+import Logo from '../components/common/Logo';
 import { mockApi, AuthStatus } from '../services/mockApi';
 
 // Real email + password login. Registration flow is admin-first:
@@ -56,10 +57,11 @@ const LoginPage: React.FC = () => {
     <div className="flex items-center justify-center">
       <div className="w-full max-w-md">
         <div className="overflow-hidden rounded-t-3xl bg-primary-900 px-8 py-9 text-center text-white shadow-card">
-          <p className="text-xs font-bold uppercase tracking-[.25em] text-gold-400">Exam Sampoorna</p>
+          <div className="flex justify-center"><Logo size={64} /></div>
+          <p className="mt-3 text-xs font-bold uppercase tracking-[.25em] text-gold-400">Exam Sampoorna</p>
           <h1 className="mt-2 text-4xl font-extrabold tracking-tight">Concrete Sampoorna</h1>
           <p className="mt-3 text-sm text-primary-100">
-            Concrete QA/QC practice and certification exams — mix design, testing, ready-mix, precast and durability.
+            {APP_TAGLINE}
           </p>
         </div>
 

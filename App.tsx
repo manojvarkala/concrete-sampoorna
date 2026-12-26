@@ -11,6 +11,10 @@ import LoginPage from './pages/LoginPage';
 import CertificatePage from './pages/CertificatePage';
 import InstructionsPage from './pages/InstructionsPage';
 import ProfilePage from './pages/ProfilePage';
+import HomePage from './pages/HomePage';
+import PolicyPage from './pages/PolicyPage';
+import BookstoreSection from './components/home/BookstoreSection';
+import { Link } from 'react-router-dom';
 
 const App: React.FC = () => {
   return (
@@ -33,6 +37,13 @@ const Main: React.FC = () => {
       <Header />
       <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
         <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/about" element={<PolicyPage page="about" />} />
+          <Route path="/privacy" element={<PolicyPage page="privacy" />} />
+          <Route path="/terms" element={<PolicyPage page="terms" />} />
+          <Route path="/refund" element={<PolicyPage page="refund" />} />
+          <Route path="/disclaimer" element={<PolicyPage page="disclaimer" />} />
+          <Route path="/bookstore" element={<div className="mx-auto max-w-7xl"><BookstoreSection /></div>} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/dashboard" element={user ? <DashboardPage /> : <Navigate to="/login" />} />
           <Route path="/exam/:examId/:type" element={user ? <ExamPage /> : <Navigate to="/login" />} />
@@ -41,12 +52,17 @@ const Main: React.FC = () => {
           <Route path="/instructions" element={user ? <InstructionsPage /> : <Navigate to="/login" />} />
           <Route path="/profile" element={user ? <ProfilePage /> : <Navigate to="/login" />} />
           <Route path="/admin" element={!user ? <Navigate to="/login" /> : user.type === 'admin' ? <AdminPage /> : <Navigate to="/dashboard" />} />
-          <Route path="*" element={<Navigate to={user ? "/dashboard" : "/login"} />} />
+          <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
       <footer className="bg-primary-900 py-6 text-center text-sm text-primary-200">
         <p className="font-semibold text-white">Concrete Sampoorna <span className="text-gold-400">· Exam Sampoorna</span></p>
         <p className="mt-1 text-xs">Practice free. Certify when ready. Certificates only for passed certification exams.</p>
+        <nav className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs">
+          {[['/about','About Us'],['/privacy','Privacy Policy'],['/terms','Terms of Use'],['/refund','Refund Policy'],['/disclaimer','Disclaimer'],['/bookstore','Bookstore']].map(([to,label]) => (
+            <Link key={to} to={to} className="hover:text-gold-400">{label}</Link>
+          ))}
+        </nav>
       </footer>
     </div>
   );
