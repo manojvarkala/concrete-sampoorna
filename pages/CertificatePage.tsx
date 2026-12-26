@@ -40,7 +40,7 @@ const CertificatePage: React.FC = () => {
                     fileName={fileName}
                     className="flex items-center justify-center px-4 py-2 text-base font-medium text-white bg-green-600 border border-transparent rounded-md shadow-sm hover:bg-green-700"
                 >
-                    {({ loading }) => (loading ? 'Loading document...' : <><Download className="w-5 h-5 mr-2"/>Download PDF</>)}
+                    {(({ loading }: { loading: boolean }) => (loading ? <span>Loading document...</span> : <><Download className="w-5 h-5 mr-2"/>Download PDF</>)) as any}
                 </PDFDownloadLink>
             </div>
 
