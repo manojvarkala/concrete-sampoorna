@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { User, Award, Shield } from 'lucide-react';
+import { TRAINER_PROFILE } from '../constants';
 
 type UserType = 'free' | 'premium' | 'admin';
 
@@ -63,6 +64,13 @@ const LoginPage: React.FC = () => {
             label="Admin" 
             description="Manage exams, questions, and system configurations." 
           />
+        </div>
+        <div className="mt-10 text-center">
+          <p className="text-sm uppercase tracking-wide text-gray-500 dark:text-gray-400">Your trainer</p>
+          <p className="mt-2 text-lg font-semibold text-gray-900 dark:text-white">{TRAINER_PROFILE.name}</p>
+          <p className="text-gray-600 dark:text-gray-300">{TRAINER_PROFILE.title}</p>
+          <p className="text-gray-600 dark:text-gray-300">{TRAINER_PROFILE.role}</p>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{TRAINER_PROFILE.qualifications}</p>
         </div>
       </div>
     </div>
