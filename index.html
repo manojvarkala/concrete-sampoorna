@@ -3,22 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Concrete Sampoorna — Concrete QA/QC Academy</title>
-    <meta name="description" content="Concrete QA/QC training and exams by Manoj Balakrishnan: mix design, testing, ready-mix, precast, durability and marine concrete." />
+    <title>Concrete Sampoorna — Exam Sampoorna</title>
+    <meta name="description" content="Concrete Sampoorna by Exam Sampoorna: concrete QA/QC practice and certification exams — mix design, testing, ready-mix, precast, durability and marine concrete." />
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
-        theme: {
-          extend: {
-            colors: {
-              primary: {"50":"#eff6ff","100":"#dbeafe","200":"#bfdbfe","300":"#93c5fd","400":"#60a5fa","500":"#3b82f6","600":"#2563eb","700":"#1d4ed8","800":"#1e40af","900":"#1e3a8a","950":"#172554"}
-            }
-          }
-        }
+        theme: { extend: { colors: {
+          primary: {"50":"#eef4fb","100":"#d9e6f5","200":"#b3cde9","300":"#84abd6","400":"#5585bd","500":"#35659f","600":"#1d4a7a","700":"#163a63","800":"#102c4c","900":"#0b1f3a","950":"#07162a"},
+          gold: {"300":"#e6cf8a","400":"#d9bc6a","500":"#c9a646","600":"#b8912f"}
+        }, boxShadow: { card: "0 10px 30px rgba(11,31,58,.10)" } } }
       }
     </script>
 </head>
-  <body class="bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+  <body class="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
     <div id="root"></div>
     <script type="module" src="/index.tsx"></script>
   </body>

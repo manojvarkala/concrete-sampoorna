@@ -29,9 +29,9 @@ const Main: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+    <div className="flex min-h-screen flex-col bg-slate-100 dark:bg-slate-950">
       <Header />
-      <main className="p-4 sm:p-6 lg:p-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/dashboard" element={user ? <DashboardPage /> : <Navigate to="/login" />} />
@@ -44,6 +44,10 @@ const Main: React.FC = () => {
           <Route path="*" element={<Navigate to={user ? "/dashboard" : "/login"} />} />
         </Routes>
       </main>
+      <footer className="bg-primary-900 py-6 text-center text-sm text-primary-200">
+        <p className="font-semibold text-white">Concrete Sampoorna <span className="text-gold-400">· Exam Sampoorna</span></p>
+        <p className="mt-1 text-xs">Practice free. Certify when ready. Certificates only for passed certification exams.</p>
+      </footer>
     </div>
   );
 };

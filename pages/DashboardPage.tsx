@@ -1,35 +1,47 @@
 import React from 'react';
+import { Award, BookOpen, Layers, Target } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import ExamCard from '../components/dashboard/ExamCard';
 import Spinner from '../components/common/Spinner';
 
 const DashboardPage: React.FC = () => {
-  const { exams, user, isLoading } = useAppContext();
-
-  if (isLoading) {
-    return <Spinner text="Loading exams..." />;
-  }
-
+  const { exams, user, isLoading, attempts } = useAppContext();
+  if (isLoading) return <Spinner text="Loading exams..." />;
+  const practice = Object.entries(attempts).filter(([k]) => k.endsWith('_practice')).reduce((s, [, v]) => s + v, 0);
+  const official = Object.entries(attempts).filter(([k]) => k.endsWith('_paid')).reduce((s, [, v]) => s + v, 0);
+  const stats = [
+    { icon: Layers, label: 'Subjects', value: exams.length },
+    { icon: BookOpen, label: 'Practice attempts', value: practice },
+    { icon: Award, label: 'Certification attempts', value: official },
+    { icon: Target, label: 'Account', value: user?.type ?? '—' },
+  ];
   return (
-    <div className="container mx-auto">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Concrete QA/QC Exams</h1>
-        <p className="mt-2 text-lg text-gray-600 dark:text-gray-400">Welcome back, {user?.name}! Choose a subject exam to begin.</p>
-      </div>
-      {exams.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {exams.map(exam => (
-            <ExamCard key={exam.id} exam={exam} />
+    <div className="mx-auto max-w-7xl">
+      <section className="overflow-hidden rounded-3xl bg-primary-900 text-white shadow-card">
+        <div className="border-b-4 border-gold-500 px-6 py-8 sm:px-10">
+          <p className="text-xs font-bold uppercase tracking-[.25em] text-gold-400">Exam Sampoorna</p>
+          <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">Concrete QA/QC Dashboard</h1>
+          <p className="mt-2 max-w-2xl text-primary-100">Welcome back, {user?.name}. Practise free, then take a certification exam when you are ready — certificates are issued only for passed certification exams.</p>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4">
+          {stats.map(({ icon: Icon, label, value }) => (
+            <div key={label} className="border-white/10 px-6 py-5 [&:nth-child(odd)]:border-r lg:border-r lg:last:border-r-0">
+              <Icon className="h-5 w-5 text-gold-400" />
+              <p className="mt-2 text-2xl font-bold capitalize">{value}</p>
+              <p className="text-xs uppercase tracking-wide text-primary-200">{label}</p>
+            </div>
           ))}
         </div>
+      </section>
+      <div className="mb-5 mt-10 flex items-end justify-between">
+        <div><h2 className="text-2xl font-bold">Subject exams</h2><p className="text-sm text-slate-500">Choose a subject to practise or certify.</p></div>
+      </div>
+      {exams.length ? (
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">{exams.map(e => <ExamCard key={e.id} exam={e} />)}</div>
       ) : (
-        <div className="text-center py-16 bg-gray-100 dark:bg-gray-800 rounded-lg">
-          <h2 className="text-xl font-semibold">No Exams Available</h2>
-          <p className="text-gray-500 mt-2">Please check back later or contact an administrator.</p>
-        </div>
+        <div className="rounded-2xl bg-white p-16 text-center shadow-card dark:bg-slate-900"><h2 className="text-xl font-semibold">No exams available</h2><p className="mt-2 text-slate-500">Please check back later.</p></div>
       )}
     </div>
   );
 };
-
 export default DashboardPage;

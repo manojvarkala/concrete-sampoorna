@@ -1,5 +1,6 @@
 export const APP_TITLE = "Concrete Sampoorna";
-export const APP_SUBTITLE = "Concrete QA/QC Academy by Manoj Balakrishnan";
+export const APP_SUBTITLE = "Concrete QA/QC Exams by Exam Sampoorna";
+export const BRAND_NAME = "Exam Sampoorna";
 export const APP_TAGLINE =
   "Sampoorna — from Sanskrit sampurna: complete, whole, perfected. Complete concrete QA/QC mastery.";
 export const FREE_PRACTICE_LIMIT = 10;
@@ -17,7 +18,7 @@ export const CERTIFICATE_CONFIG = {
   instituteHeadTitle: 'Founder, Concrete Sampoorna',
   instituteHeadRole: 'QA/QC Manager | Concrete Technologist',
   instituteName: 'Concrete Sampoorna',
-  instituteSubtitle: 'Concrete QA/QC Academy',
+  instituteSubtitle: 'Exam Sampoorna',
   tagline: APP_TAGLINE,
   // Verification lookup is planned at this address; until it is live the
   // certificate carries the ID + QR placeholder for manual verification.

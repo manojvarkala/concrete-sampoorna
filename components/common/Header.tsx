@@ -1,87 +1,44 @@
-
 import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
+import { GraduationCap, HelpCircle, LayoutDashboard, LogOut, Shield, User } from 'lucide-react';
 import { useAppContext } from '../../context/AppContext';
-import { APP_TITLE } from '../../constants';
-import { User, LogOut, Shield, HelpCircle } from 'lucide-react';
+import { APP_TITLE, BRAND_NAME } from '../../constants';
 
+const link = ({ isActive }: { isActive: boolean }) => `hidden items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium sm:flex ${isActive ? 'bg-white/15 text-white' : 'text-primary-100 hover:bg-white/10 hover:text-white'}`;
 const Header: React.FC = () => {
   const { user, logout } = useAppContext();
   const navigate = useNavigate();
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-    setIsMenuOpen(false);
-  };
-
+  const [open, setOpen] = useState(false);
+  const handleLogout = () => { logout(); navigate('/login'); setOpen(false); };
   return (
-    <header className="bg-white dark:bg-gray-800 shadow-md">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          <div className="flex items-center">
-            <NavLink to="/" className="text-2xl font-bold text-primary-600 dark:text-primary-400">
-              {APP_TITLE}
-            </NavLink>
-          </div>
-          <div className="flex items-center space-x-4">
-            {user && (
-              <>
-                <NavLink 
-                  to="/instructions" 
-                  className="hidden sm:flex items-center text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
-                  title="Instructions"
-                >
-                  <HelpCircle className="w-5 h-5 mr-1" />
-                  Help
-                </NavLink>
-                {user.type === 'admin' && (
-                  <NavLink to="/admin" className="hidden sm:flex items-center text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors">
-                    <Shield className="w-5 h-5 mr-1" />
-                    Admin
-                  </NavLink>
-                )}
-                <div className="relative">
-                  <button
-                    onClick={() => setIsMenuOpen(!isMenuOpen)}
-                    className="flex items-center space-x-2 p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500"
-                  >
-                    <User className="w-6 h-6 text-gray-700 dark:text-gray-200" />
-                    <span className="hidden sm:inline text-gray-700 dark:text-gray-200 font-medium">{user.name}</span>
-                  </button>
-                  {isMenuOpen && (
-                    <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-md shadow-lg py-1 ring-1 ring-black ring-opacity-5 z-50">
-                      <div className="px-4 py-2 border-b dark:border-gray-700">
-                        <p className="text-sm text-gray-700 dark:text-gray-300">Signed in as</p>
-                        <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{user.name}</p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{user.email}</p>
-                        <p className="text-xs text-primary-600 dark:text-primary-400 capitalize">{user.type} User</p>
-                      </div>
-                      <button
-                        onClick={() => { navigate('/profile'); setIsMenuOpen(false); }}
-                        className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center"
-                      >
-                        <User className="w-4 h-4 mr-2" />
-                        My Profile
-                      </button>
-                      <button
-                        onClick={handleLogout}
-                        className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center"
-                      >
-                        <LogOut className="w-4 h-4 mr-2" />
-                        Logout
-                      </button>
-                    </div>
-                  )}
+    <header className="sticky top-0 z-40 bg-primary-900 text-white shadow-lg">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <NavLink to="/" className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold-500 text-primary-950"><GraduationCap className="h-6 w-6" /></span>
+          <span className="leading-tight"><span className="block text-lg font-extrabold">{APP_TITLE}</span><span className="block text-[11px] font-semibold uppercase tracking-[.2em] text-gold-400">{BRAND_NAME}</span></span>
+        </NavLink>
+        {user && (
+          <nav className="flex items-center gap-1">
+            <NavLink to="/dashboard" className={link}><LayoutDashboard className="h-4 w-4" />Dashboard</NavLink>
+            <NavLink to="/instructions" className={link}><HelpCircle className="h-4 w-4" />Help</NavLink>
+            {user.type === 'admin' && <NavLink to="/admin" className={link}><Shield className="h-4 w-4" />Admin</NavLink>}
+            <div className="relative ml-2">
+              <button onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-full bg-white/10 py-1.5 pl-1.5 pr-3 hover:bg-white/20">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gold-500 font-bold text-primary-950">{user.name.charAt(0).toUpperCase()}</span>
+                <span className="hidden max-w-36 truncate text-sm font-medium sm:inline">{user.name}</span>
+              </button>
+              {open && (
+                <div className="absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded-2xl bg-white py-1 text-slate-700 shadow-xl ring-1 ring-black/10 dark:bg-slate-900 dark:text-slate-200">
+                  <div className="border-b px-4 py-3 dark:border-slate-800"><p className="truncate font-semibold">{user.name}</p><p className="truncate text-xs text-slate-500">{user.email}</p><p className="mt-1 text-xs font-semibold uppercase tracking-wide text-gold-600">{user.type}</p></div>
+                  <button onClick={() => { navigate('/profile'); setOpen(false); }} className="flex w-full items-center px-4 py-2.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-800"><User className="mr-2 h-4 w-4" />My Profile</button>
+                  <button onClick={handleLogout} className="flex w-full items-center px-4 py-2.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-800"><LogOut className="mr-2 h-4 w-4" />Logout</button>
                 </div>
-              </>
-            )}
-          </div>
-        </div>
+              )}
+            </div>
+          </nav>
+        )}
       </div>
     </header>
   );
 };
-
 export default Header;

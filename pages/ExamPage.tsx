@@ -112,6 +112,7 @@ const ExamPage: React.FC = () => {
       totalQuestions: questions.length,
       correctAnswers: correctCount,
       passed,
+      attemptType: type as AttemptType,
       standardsTrack: track,
       passingScore: exam.passingScore,
       date: new Date().toISOString(),

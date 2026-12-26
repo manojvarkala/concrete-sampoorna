@@ -33,6 +33,7 @@ export interface ExamResult {
   correctAnswers: number;
   passingScore: number;
   passed: boolean;
+  attemptType: AttemptType;
   standardsTrack?: StandardsTrack;
   date: string;
 }

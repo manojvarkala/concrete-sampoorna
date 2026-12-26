@@ -53,16 +53,17 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-[calc(100vh-10rem)]">
-      <div className="max-w-md w-full mx-auto p-4">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold tracking-tight text-gray-900 dark:text-white">Concrete Sampoorna</h1>
-          <p className="mt-3 text-gray-600 dark:text-gray-300">
-            Concrete QA/QC Academy by Manoj Balakrishnan — mix design, testing, ready-mix, precast and durability exams.
+    <div className="flex items-center justify-center">
+      <div className="w-full max-w-md">
+        <div className="overflow-hidden rounded-t-3xl bg-primary-900 px-8 py-9 text-center text-white shadow-card">
+          <p className="text-xs font-bold uppercase tracking-[.25em] text-gold-400">Exam Sampoorna</p>
+          <h1 className="mt-2 text-4xl font-extrabold tracking-tight">Concrete Sampoorna</h1>
+          <p className="mt-3 text-sm text-primary-100">
+            Concrete QA/QC practice and certification exams — mix design, testing, ready-mix, precast and durability.
           </p>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
+        <div className="rounded-b-3xl border-t-4 border-gold-500 bg-white p-6 shadow-card dark:bg-slate-900">
           {status && !status.configured ? (
             <div className="text-sm text-gray-700 dark:text-gray-300 space-y-2">
               <p className="font-semibold flex items-center gap-2"><Shield className="w-4 h-4" /> Sign-in is being set up</p>

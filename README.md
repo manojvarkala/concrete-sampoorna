@@ -1,4 +1,4 @@
-# Concrete Sampoorna — Concrete QA/QC Academy
+# Concrete Sampoorna — Exam Sampoorna
 
 Training & exam portal for **concrete.examsampoorna.com**, by **Manoj Balakrishnan**
 (QA/QC Manager / Concrete Technologist; Founder, Exam Sampoorna & Olympiad Sampoorna).

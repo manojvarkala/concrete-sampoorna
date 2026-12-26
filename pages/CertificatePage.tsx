@@ -40,12 +40,12 @@ const CertificatePage: React.FC = () => {
         };
     }, [lastResult, user]);
 
-    if (!lastResult || !lastResult.passed || !user || !certificateData) {
+    if (!lastResult || !lastResult.passed || lastResult.attemptType !== 'paid' || !user || !certificateData) {
         return (
             <div className="text-center p-8 bg-yellow-100 dark:bg-yellow-900 text-yellow-700 dark:text-yellow-200 rounded-lg max-w-lg mx-auto">
                 <AlertCircle className="w-12 h-12 mx-auto mb-4" />
                 <h2 className="text-2xl font-bold">No Certificate Available</h2>
-                <p>A certificate is only available for successfully passed official exams.</p>
+                <p>Certificates are issued only for passed certification exams. Practice exams do not carry a certificate.</p>
                 <button onClick={() => navigate('/dashboard')} className="mt-4 px-4 py-2 text-white bg-primary-600 rounded-md hover:bg-primary-700">
                     Return to Dashboard
                 </button>
