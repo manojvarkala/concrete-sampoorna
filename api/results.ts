@@ -6,6 +6,7 @@
 // user_attempts counter/limits flow is unchanged and separate.
 import sql from '../lib/db';
 import { authConfigured, authNotConfigured, requireUser, unauthorized } from '../lib/auth';
+import { normalizeStandardsTrack } from '../data/standards';
 
 export const config = { runtime: 'edge' };
 
@@ -19,6 +20,7 @@ function toRecord(row: any) {
     examId: row.exam_id,
     examTitle: row.exam_title ?? null,
     attemptType: row.attempt_type,
+    standardsTrack: normalizeStandardsTrack(row.standards_track) ?? 'both',
     score: Number(row.score),
     totalQuestions: row.total_questions,
     correctAnswers: row.correct_answers,
@@ -65,15 +67,19 @@ export async function POST(request: Request) {
       !isInt(totalQuestions, 1, 500) || !isInt(correctAnswers, 0, totalQuestions) ||
       !isInt(passingScore, 0, 100))
     return Response.json({ error: 'Invalid result values' }, { status: 400 });
+  const standardsTrack = body.standardsTrack === undefined
+    ? 'both' : normalizeStandardsTrack(body.standardsTrack);
+  if (!standardsTrack)
+    return Response.json({ error: 'standardsTrack must be indian, international or both' }, { status: 400 });
   const durationSeconds = isInt(body.durationSeconds, 0, 86400) ? body.durationSeconds : null;
   const questionSource = ['gemini', 'question-bank', 'sample'].includes(body.questionSource)
     ? body.questionSource : 'gemini';
   try {
     const rows = await sql`
       INSERT INTO exam_results
-        (user_id, exam_id, attempt_type, score, total_questions, correct_answers,
+        (user_id, exam_id, attempt_type, standards_track, score, total_questions, correct_answers,
          passing_score, passed, duration_seconds, answers, question_source)
-      VALUES (${user.id}, ${examId}, ${attemptType}, ${score}, ${totalQuestions},
+      VALUES (${user.id}, ${examId}, ${attemptType}, ${standardsTrack}, ${score}, ${totalQuestions},
               ${correctAnswers}, ${passingScore}, ${score >= passingScore},
               ${durationSeconds},
               ${body.answers ? JSON.stringify(body.answers) : null}::jsonb,

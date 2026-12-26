@@ -7,6 +7,9 @@ import type { UserProfile } from '../modules/profile/types';
 import type { ExamResultRecord } from '../modules/exam-history/types';
 import type { CertificateRecord } from '../modules/certificates/types';
 import type { PaymentsStatus } from '../modules/payments/types';
+import {
+  PROFILE_COUNTRIES, STANDARDS_TRACKS, suggestStandardsTrack,
+} from '../data/standards';
 
 // MODULES: profile + exam-history + certificates + payments (placeholder).
 // Additive page: reads the new module APIs, degrades gracefully before
@@ -60,6 +63,8 @@ const ProfilePage: React.FC = () => {
             ? null
             : Number(profile.yearsExperience),
         linkedinUrl: profile.linkedinUrl || null,
+        nationality: profile.nationality || null,
+        standardsTrack: profile.standardsTrack,
       });
       setProfile(saved);
       setMessage('Profile saved.');
@@ -88,7 +93,50 @@ const ProfilePage: React.FC = () => {
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {field('Phone / WhatsApp', 'phone', 'tel')}
-              {field('Country', 'country')}
+              <label className="block">
+                <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Residence country</span>
+                <select
+                  value={profile.country ?? ''}
+                  onChange={(e) => {
+                    const country = e.target.value || null;
+                    setProfile((p) => p ? {
+                      ...p, country,
+                      standardsTrack: p.standardsTrackConfirmed
+                        ? p.standardsTrack
+                        : suggestStandardsTrack({
+                            residenceCountry: country, nationality: p.nationality,
+                          }).suggestedTrack,
+                    } : p);
+                  }}
+                  className="mt-1 w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-gray-900 dark:text-white">
+                  <option value="">Select country…</option>
+                  {PROFILE_COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  {profile.country && !PROFILE_COUNTRIES.includes(profile.country as never) &&
+                    <option value={profile.country}>{profile.country}</option>}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Nationality / origin</span>
+                <select
+                  value={profile.nationality ?? ''}
+                  onChange={(e) => {
+                    const nationality = e.target.value || null;
+                    setProfile((p) => p ? {
+                      ...p, nationality,
+                      standardsTrack: p.standardsTrackConfirmed
+                        ? p.standardsTrack
+                        : suggestStandardsTrack({
+                            residenceCountry: p.country, nationality,
+                          }).suggestedTrack,
+                    } : p);
+                  }}
+                  className="mt-1 w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-gray-900 dark:text-white">
+                  <option value="">Select nationality…</option>
+                  {PROFILE_COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  {profile.nationality && !PROFILE_COUNTRIES.includes(profile.nationality as never) &&
+                    <option value={profile.nationality}>{profile.nationality}</option>}
+                </select>
+              </label>
               {field('City', 'city')}
               {field('Company', 'company')}
               {field('Job title', 'jobTitle')}
@@ -96,6 +144,47 @@ const ProfilePage: React.FC = () => {
               {field('Years of experience', 'yearsExperience', 'number')}
               {field('LinkedIn URL', 'linkedinUrl', 'url')}
             </div>
+            {(() => {
+              const suggestion = suggestStandardsTrack({
+                residenceCountry: profile.country, nationality: profile.nationality,
+              });
+              return (
+                <div className="mt-4">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Standards track
+                  </span>
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    Suggested from your residence country and nationality — please
+                    confirm. {suggestion.reason}
+                    {suggestion.localModuleNote ? ` ${suggestion.localModuleNote}.` : ''}
+                  </p>
+                  <div className="mt-2 space-y-2">
+                    {suggestion.options.map((value) => {
+                      const t = STANDARDS_TRACKS.find((x) => x.value === value)!;
+                      return (
+                        <label key={value} className="flex items-start gap-3 text-sm">
+                          <input type="radio" name="profileStandardsTrack" className="mt-0.5"
+                            checked={profile.standardsTrack === value}
+                            onChange={() => setProfile((p) => p
+                              ? { ...p, standardsTrack: value, standardsTrackConfirmed: true }
+                              : p)} />
+                          <span className="text-gray-800 dark:text-gray-200">
+                            <strong>{t.label}</strong>
+                            {value === suggestion.suggestedTrack &&
+                              <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300">Suggested</span>}
+                            <span className="block text-gray-500 dark:text-gray-400">{t.description}</span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-2 text-xs text-gray-500">
+                    Saving confirms your choice. You can still pick a different
+                    track for a single exam before it starts.
+                  </p>
+                </div>
+              );
+            })()}
             <button
               onClick={save}
               disabled={saving}
@@ -117,7 +206,7 @@ const ProfilePage: React.FC = () => {
             {results.map((r) => (
               <li key={r.id} className="py-3 flex flex-wrap justify-between gap-2">
                 <span className="text-gray-900 dark:text-white">
-                  {r.examTitle ?? 'Exam'} · <span className="capitalize">{r.attemptType}</span>
+                  {r.examTitle ?? 'Exam'} · <span className="capitalize">{r.attemptType}</span> · {r.standardsTrack} standards
                 </span>
                 <span className={r.passed ? 'text-green-600' : 'text-red-500'}>
                   {Math.round(r.score)}% · {r.passed ? 'Passed' : 'Not passed'} ·{' '}
@@ -141,7 +230,7 @@ const ProfilePage: React.FC = () => {
             {certificates.map((c) => (
               <li key={c.id} className="py-3 flex flex-wrap justify-between gap-2">
                 <span className="text-gray-900 dark:text-white">
-                  {c.examTitle} · {c.grade} · {Math.round(c.score)}%
+                  {c.examTitle} · {c.grade} · {Math.round(c.score)}% · {c.standardsTrack} standards
                 </span>
                 <span className="text-sm text-gray-500 flex items-center gap-1">
                   <BadgeCheck className="w-4 h-4 text-[#b8912f]" />

@@ -387,3 +387,41 @@ CREATE UNIQUE INDEX IF NOT EXISTS question_bank_hash_idx
     ON question_bank (question_hash) WHERE question_hash IS NOT NULL;
 CREATE INDEX IF NOT EXISTS question_bank_subject_status_idx
     ON question_bank (subject, status);
+
+-- =====================================================================
+-- STANDARDS TRACKS (additive, 2026-12-26)
+-- Candidate chooses Indian (IS) / International (BS EN/ASTM/ISO) / Both.
+-- Profile holds the default; each exam may override; the result and
+-- certificate snapshot the track actually taken. Question tag 'both'
+-- means common (same answer under both systems) and is served to all.
+-- Existing rows default to 'both' = today's behaviour, nothing breaks.
+-- =====================================================================
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS standards_track VARCHAR(20)
+    NOT NULL DEFAULT 'both' CHECK (standards_track IN ('indian','international','both'));
+ALTER TABLE question_bank ADD COLUMN IF NOT EXISTS standards VARCHAR(20)
+    NOT NULL DEFAULT 'both' CHECK (standards IN ('indian','international','both'));
+CREATE INDEX IF NOT EXISTS question_bank_exam_status_standards_idx
+    ON question_bank (exam_id, status, standards);
+ALTER TABLE exam_results ADD COLUMN IF NOT EXISTS standards_track VARCHAR(20)
+    NOT NULL DEFAULT 'both' CHECK (standards_track IN ('indian','international','both'));
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS standards_track VARCHAR(20)
+    NOT NULL DEFAULT 'both' CHECK (standards_track IN ('indian','international','both'));
+
+-- Per-track Gemini cache. The legacy questions_cache (PK exam_id only) is
+-- left untouched; new code caches by (exam_id, standards_track) here so an
+-- Indian-track paper can never be served to an International candidate.
+CREATE TABLE IF NOT EXISTS questions_cache_by_track (
+    exam_id UUID NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+    standards_track VARCHAR(20) NOT NULL
+        CHECK (standards_track IN ('indian','international','both')),
+    questions JSONB NOT NULL,
+    cached_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (exam_id, standards_track)
+);
+
+-- Residence vs nationality/origin (additive): country = residence;
+-- nationality = origin. Track is SUGGESTED from both, candidate confirms;
+-- never forced, never by IP.
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS nationality VARCHAR(80);
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS standards_track_confirmed
+    BOOLEAN NOT NULL DEFAULT FALSE;

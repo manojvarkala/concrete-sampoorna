@@ -8,6 +8,9 @@ import { modulesApi } from '../services/modulesApi';
 import Spinner from '../components/common/Spinner';
 import { AlertCircle, ArrowLeft, ArrowRight, CheckSquare } from 'lucide-react';
 import Timer from '../components/exam/Timer';
+import {
+  STANDARDS_TRACKS, StandardsTrack, standardsTrackLabel, suggestStandardsTrack,
+} from '../data/standards';
 
 const ExamPage: React.FC = () => {
   const { examId, type } = useParams<{ examId: string; type: AttemptType }>();
@@ -18,37 +21,58 @@ const ExamPage: React.FC = () => {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<(number | null)[]>([]);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Standards track: default from profile (geo-coded by country), candidate
+  // may override for this exam where their country offers a choice.
+  const [residenceCountry, setResidenceCountry] = useState<string | null>(null);
+  const [nationality, setNationality] = useState<string | null>(null);
+  const [trackConfirmed, setTrackConfirmed] = useState(false);
+  const [track, setTrack] = useState<StandardsTrack>('international');
+  const [started, setStarted] = useState(false);
+  const suggestion = suggestStandardsTrack({ residenceCountry, nationality });
   
   useEffect(() => {
     const currentExam = exams.find(e => e.id === examId);
     if (!currentExam) {
-      if (exams.length > 0) { // Only error if exams are loaded but not found
-         setError("Exam not found.");
-         setLoading(false);
-      }
+      if (exams.length > 0) setError("Exam not found.");
       return;
     }
     setExam(currentExam);
-
-    const fetchQuestions = async () => {
-      try {
-        setLoading(true);
-        // Pass examId for backend caching, topic and count for mock fallback
-        const fetchedQuestions = await generateQuestions(currentExam.id, currentExam.topic, currentExam.totalQuestions);
-        setQuestions(fetchedQuestions);
-        setAnswers(new Array(fetchedQuestions.length).fill(null));
-      } catch (err) {
-        setError("Failed to load exam questions. Please try again later.");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchQuestions();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examId, exams]);
+
+  // Load profile default track + country (geo options). Failure = International.
+  useEffect(() => {
+    modulesApi.fetchProfile().then((d) => {
+      if (!d) return;
+      setResidenceCountry(d.profile.country);
+      setNationality(d.profile.nationality);
+      setTrackConfirmed(d.profile.standardsTrackConfirmed);
+      // Profile API already returns confirmed choice or the suggestion.
+      setTrack(d.profile.standardsTrack);
+    });
+  }, []);
+
+  const startExam = async () => {
+    if (!exam) return;
+    const chosen = track; // starting the exam confirms the candidate's choice
+    setTrack(chosen);
+    try {
+      setLoading(true);
+      setError(null);
+      const fetchedQuestions = await generateQuestions(
+        exam.id, exam.topic, exam.totalQuestions, chosen);
+      if (!fetchedQuestions.length)
+        throw new Error('No questions available for this standards track yet.');
+      setQuestions(fetchedQuestions);
+      setAnswers(new Array(fetchedQuestions.length).fill(null));
+      setStarted(true);
+    } catch (err) {
+      setError("Failed to load exam questions. Please try again later.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleAnswerSelect = (optionIndex: number) => {
     const newAnswers = [...answers];
@@ -88,6 +112,7 @@ const ExamPage: React.FC = () => {
       totalQuestions: questions.length,
       correctAnswers: correctCount,
       passed,
+      standardsTrack: track,
       passingScore: exam.passingScore,
       date: new Date().toISOString(),
     };
@@ -101,6 +126,7 @@ const ExamPage: React.FC = () => {
     modulesApi.recordResult({
       examId: exam.id,
       attemptType: type as AttemptType,
+      standardsTrack: track,
       score,
       totalQuestions: questions.length,
       correctAnswers: correctCount,
@@ -111,7 +137,7 @@ const ExamPage: React.FC = () => {
     });
 
     navigate('/results');
-  }, [exam, questions, answers, user, dispatch, navigate, type]);
+  }, [exam, questions, answers, user, dispatch, navigate, type, track]);
 
   if (loading) return <Spinner text="Generating your exam..." />;
   if (error) return (
@@ -121,7 +147,60 @@ const ExamPage: React.FC = () => {
         <p>{error}</p>
       </div>
     );
-  if (!exam || questions.length === 0) return <div>Exam data is not available.</div>;
+  if (!exam) return <div>Exam data is not available.</div>;
+
+  if (!started) return (
+    <div className="max-w-2xl mx-auto bg-white dark:bg-gray-800 p-6 sm:p-8 rounded-2xl shadow-2xl">
+      <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">{exam.title}</h1>
+      <p className="text-sm text-gray-500 dark:text-gray-400 capitalize mt-1">
+        {type} Mode · up to {exam.totalQuestions} questions · {exam.duration} mins · {exam.passingScore}% to pass
+      </p>
+      <h2 className="mt-6 font-semibold text-gray-900 dark:text-white">Standards track</h2>
+      <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
+        {trackConfirmed
+          ? 'Your confirmed profile track is pre-selected — change it here for this exam only if you wish.'
+          : `Suggested for you${residenceCountry || nationality
+              ? ` (${[nationality, residenceCountry].filter(Boolean).join(' · ')})` : ''}: ${suggestion.reason}`}
+        {suggestion.localModuleNote ? ` ${suggestion.localModuleNote}.` : ''}
+        {' '}Please confirm by starting the exam.
+      </p>
+      <div className="mt-3 space-y-2">
+        {suggestion.options.map((value) => {
+          const t = STANDARDS_TRACKS.find((x) => x.value === value)!;
+          return (
+            <label key={value}
+              className={`flex items-start gap-3 p-3 rounded-lg border-2 cursor-pointer ${
+                track === value
+                  ? 'border-primary-500 bg-primary-50 dark:bg-gray-700'
+                  : 'border-gray-200 dark:border-gray-600'}`}>
+              <input type="radio" name="standardsTrack" value={value}
+                checked={track === value}
+                onChange={() => setTrack(value)} className="mt-1" />
+              <span>
+                <span className="block font-medium text-gray-900 dark:text-white">
+                  {t.label}
+                  {value === suggestion.suggestedTrack && !trackConfirmed &&
+                    <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300">Suggested</span>}
+                </span>
+                <span className="block text-sm text-gray-500 dark:text-gray-400">{t.description}</span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      {(!residenceCountry || !nationality) && (
+        <p className="mt-3 text-xs text-gray-500">
+          Tip: add your residence country and nationality in your profile so
+          the suggestion is right for you — we never guess from your IP.
+        </p>
+      )}
+      <button onClick={startExam} disabled={loading}
+        className="mt-6 w-full px-6 py-3 text-base font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-50">
+        {loading ? 'Preparing your exam…' : `Start exam — ${standardsTrackLabel(track)}`}
+      </button>
+    </div>
+  );
+  if (questions.length === 0) return <div>Exam data is not available.</div>;
 
   const currentQuestion = questions[currentQuestionIndex];
   
@@ -130,7 +209,7 @@ const ExamPage: React.FC = () => {
       <div className="flex justify-between items-start mb-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">{exam.title}</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 capitalize">{type} Mode</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400 capitalize">{type} Mode · {standardsTrackLabel(track)} standards</p>
         </div>
         <Timer durationInMinutes={exam.duration} onTimeUp={handleSubmit} />
       </div>

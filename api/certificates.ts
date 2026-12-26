@@ -7,6 +7,7 @@
 import sql from '../lib/db';
 import { authConfigured, authNotConfigured, requireUser, unauthorized } from '../lib/auth';
 import { gradeForScore } from '../modules/certificates/types';
+import { normalizeStandardsTrack } from '../data/standards';
 
 export const config = { runtime: 'edge' };
 
@@ -21,6 +22,7 @@ function toRecord(row: any) {
     examTitle: row.exam_title,
     score: Number(row.score),
     grade: row.grade,
+    standardsTrack: normalizeStandardsTrack(row.standards_track) ?? 'both',
     status: row.status,
     pdfUrl: row.pdf_url ?? null,
     issuedAt: row.issued_at,
@@ -43,7 +45,7 @@ export async function GET(request: Request) {
     try {
       const rows = await sql`
         SELECT verification_id, holder_name, exam_title, score, grade,
-               status, issued_at, expires_at
+               standards_track, status, issued_at, expires_at
         FROM certificates WHERE verification_id = ${verify.trim().toUpperCase()} LIMIT 1`;
       if (!rows.length)
         return Response.json({ error: 'No certificate found with that verification ID' }, { status: 404 });
@@ -100,10 +102,11 @@ export async function POST(request: Request) {
     const rows = await sql`
       INSERT INTO certificates
         (verification_id, user_id, exam_id, result_id, holder_name,
-         exam_title, score, grade)
+         exam_title, score, grade, standards_track)
       VALUES (${newVerificationId()}, ${user.id}, ${result.exam_id}, ${result.id},
               ${user.name}, ${result.exam_title ?? 'Concrete QA/QC Examination'},
-              ${result.score}, ${gradeForScore(Number(result.score))})
+              ${result.score}, ${gradeForScore(Number(result.score))},
+              ${normalizeStandardsTrack(result.standards_track) ?? 'both'})
       RETURNING *`;
     return Response.json({ certificate: toRecord(rows[0]) }, { status: 201 });
   } catch (error) {

@@ -2,17 +2,22 @@
 // admin UI preview and /api/admin-question-bank run the SAME validation —
 // what the admin sees in preview is what the server enforces on import.
 import { SYLLABUS, syllabusSubject } from '../../data/syllabus';
+import { normalizeStandardsTrack, QuestionStandards } from '../../data/standards';
 
 export const CSV_HEADER = [
-  'id', 'exam_id', 'subject', 'topic', 'difficulty', 'question',
+  'id', 'exam_id', 'subject', 'topic', 'difficulty', 'standards', 'question',
   'option_a', 'option_b', 'option_c', 'option_d', 'correct_answer',
   'explanation', 'reference', 'status',
 ] as const;
+// Pre-standards-track files (14 columns) still import: standards defaults
+// to 'both' with a warning, so existing Sheet exports are not broken.
+const LEGACY_OPTIONAL = ['standards'];
 
 export interface QuestionRow {
   line: number; // 1-based CSV line (header = 1)
   id: string; examId: string; subject: string; topic: string;
   difficulty: 'easy' | 'medium' | 'hard';
+  standards: QuestionStandards;
   question: string; options: string[]; correctAnswer: number;
   explanation: string; reference: string;
   status: 'draft' | 'review' | 'approved' | 'retired';
@@ -68,11 +73,14 @@ export function validateQuestionCsv(text: string): ValidationResult {
 
   const header = parsed[0].map((h) => h.trim().toLowerCase());
   const col = new Map(header.map((h, i) => [h, i]));
-  const missing = CSV_HEADER.filter((h) => !col.has(h));
+  const missing = CSV_HEADER.filter((h) => !col.has(h) && !LEGACY_OPTIONAL.includes(h));
   if (missing.length)
     return { rows: [], errors: [{ line: 1, message: `Missing column(s): ${missing.join(', ')}. Header must be: ${CSV_HEADER.join(',')}` }],
       warnings, duplicatesInFile, totalDataRows: Math.max(0, parsed.length - 1) };
-  const get = (r: string[], name: string) => (r[col.get(name)!] ?? '').trim();
+  const get = (r: string[], name: string) =>
+    col.has(name) ? (r[col.get(name)!] ?? '').trim() : '';
+  if (!col.has('standards'))
+    warnings.push({ line: 1, message: "No 'standards' column (legacy 14-column file) — every row defaults to standards=both. Add the column to tag Indian/International questions." });
 
   const rows: QuestionRow[] = [];
   const seenIds = new Map<string, number>(), seenQuestions = new Map<string, number>();
@@ -87,6 +95,8 @@ export function validateQuestionCsv(text: string): ValidationResult {
     let examId = get(r, 'exam_id');
     const topic = get(r, 'topic');
     const difficulty = get(r, 'difficulty').toLowerCase();
+    const standardsRaw = get(r, 'standards');
+    const standards = normalizeStandardsTrack(standardsRaw);
     const question = get(r, 'question');
     const options = ['option_a', 'option_b', 'option_c', 'option_d'].map((c) => get(r, c));
     const correctRaw = get(r, 'correct_answer');
@@ -111,6 +121,12 @@ export function validateQuestionCsv(text: string): ValidationResult {
       tp.subtopics.some((st) => st.toLowerCase() === topic.toLowerCase())))
       warnings.push({ line, id, message: `topic "${topic}" is not a syllabus topic for ${subject} — check spelling or it will not count toward topic targets.` });
     if (!DIFFICULTIES.includes(difficulty)) rowErrors.push(`difficulty must be easy/medium/hard, got "${difficulty}".`);
+    if (standardsRaw && !standards)
+      rowErrors.push(`standards must be indian/international/both, got "${standardsRaw}".`);
+    if (!standardsRaw && col.has('standards'))
+      warnings.push({ line, id, message: 'standards was blank — defaulted to both (common). Tag indian/international if the answer is system-specific.' });
+    if (standardsRaw && standards && standardsRaw.toLowerCase() !== standards)
+      warnings.push({ line, id, message: `standards "${standardsRaw}" normalized to "${standards}".` });
     if (question.length < 15) rowErrors.push('question is missing or too short (<15 characters).');
     options.forEach((o, i) => { if (!o) rowErrors.push(`option_${'abcd'[i]} is empty.`); });
     const normOptions = options.map(questionKey);
@@ -140,6 +156,7 @@ export function validateQuestionCsv(text: string): ValidationResult {
     rows.push({
       line, id, examId, subject, topic,
       difficulty: difficulty as QuestionRow['difficulty'],
+      standards: standards ?? 'both',
       question, options, correctAnswer, explanation, reference,
       status: status as QuestionRow['status'], questionKey: key,
     });

@@ -2,6 +2,13 @@
 // Target: 150 approved questions per subject (1,200 total). Topic targets in
 // each subject sum to 150. Admin prompt generator + CSV validation read this
 // file, and docs are generated from it — edit here, nowhere else.
+//
+// Standards tracks: candidates choose Indian (IS), International
+// (BS EN/ASTM/ISO) or Both (data/standards.ts). The 150/subject is the TOTAL
+// across tags, balanced so every track has a viable pool: aim per subject
+// for ~60 both (common) + ~45 indian + ~45 international. Then an
+// Indian-only or International-only candidate still sees ~105 questions
+// per subject, and a Both candidate sees all 150.
 
 export interface SyllabusTopic {
   title: string;
@@ -155,3 +162,6 @@ export const SYLLABUS: SyllabusSubject[] = [
 export const syllabusSubject = (subject: string) =>
   SYLLABUS.find((s) => s.subject.toLowerCase() === subject.trim().toLowerCase());
 export const TOTAL_TARGET = SYLLABUS.reduce((n, s) => n + s.targetQuestions, 0);
+
+/** Recommended tag balance inside each subject's 150 (sums to 150). */
+export const STANDARDS_MIX_TARGET = { both: 60, indian: 45, international: 45 } as const;

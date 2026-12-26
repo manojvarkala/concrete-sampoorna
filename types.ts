@@ -1,4 +1,6 @@
 
+import type { QuestionStandards, StandardsTrack } from './data/standards';
+
 export interface User {
   id: string; // UUID from the users table
   email: string;
@@ -19,6 +21,8 @@ export interface Question {
   question: string;
   options: string[];
   correctAnswer: number; // 0-indexed
+  /** indian | international | both (common). Missing = both. */
+  standards?: QuestionStandards;
 }
 
 export interface ExamResult {
@@ -29,6 +33,7 @@ export interface ExamResult {
   correctAnswers: number;
   passingScore: number;
   passed: boolean;
+  standardsTrack?: StandardsTrack;
   date: string;
 }
 

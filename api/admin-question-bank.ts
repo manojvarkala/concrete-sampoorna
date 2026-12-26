@@ -7,7 +7,7 @@
 import sql from '../lib/db';
 import { authConfigured, authNotConfigured, requireUser, unauthorized } from '../lib/auth';
 import { validateQuestionCsv, questionKey } from '../modules/question-bank/csv';
-import { SYLLABUS } from '../data/syllabus';
+import { SYLLABUS, STANDARDS_MIX_TARGET } from '../data/syllabus';
 
 export const config = { runtime: 'edge' };
 
@@ -26,11 +26,13 @@ export async function GET(request: Request) {
   if (!admin) return unauthorized('Admin sign-in required');
   try {
     const counts = await sql`
-      SELECT subject, status, COUNT(*)::int AS n
-      FROM question_bank GROUP BY subject, status ORDER BY subject, status`;
+      SELECT subject, status, standards, COUNT(*)::int AS n
+      FROM question_bank GROUP BY subject, status, standards
+      ORDER BY subject, status, standards`;
     return Response.json({
       counts,
       targets: SYLLABUS.map((s) => ({ subject: s.subject, code: s.code, target: s.targetQuestions })),
+      standardsMixTarget: STANDARDS_MIX_TARGET,
     });
   } catch {
     return Response.json(
@@ -113,12 +115,13 @@ export async function POST(request: Request) {
 
   for (const row of importable) {
     const hash = await questionHash(row.questionKey);
-    const metadata = JSON.stringify({ question_hash: hash, import_source: body?.filename || 'admin-csv-upload' });
+    const metadata = JSON.stringify({ question_hash: hash, standards: row.standards, import_source: body?.filename || 'admin-csv-upload' });
     const options = JSON.stringify(row.options);
     if (existingById.has(row.id)) {
       await sql`
         UPDATE question_bank SET exam_id = ${row.examId}, subject = ${row.subject},
-          topic = ${row.topic}, difficulty = ${row.difficulty}, question = ${row.question},
+          topic = ${row.topic}, difficulty = ${row.difficulty}, standards = ${row.standards},
+          question = ${row.question},
           options = ${options}::jsonb, correct_answer = ${row.correctAnswer},
           explanation = ${row.explanation || null}, reference = ${row.reference || null},
           status = ${row.status}, metadata = ${metadata}::jsonb
@@ -127,9 +130,10 @@ export async function POST(request: Request) {
     } else {
       await sql`
         INSERT INTO question_bank
-          (external_id, exam_id, subject, topic, difficulty, question, options,
+          (external_id, exam_id, subject, topic, difficulty, standards, question, options,
            correct_answer, explanation, reference, status, metadata)
         VALUES (${row.id}, ${row.examId}, ${row.subject}, ${row.topic}, ${row.difficulty},
+          ${row.standards},
           ${row.question}, ${options}::jsonb, ${row.correctAnswer},
           ${row.explanation || null}, ${row.reference || null}, ${row.status}, ${metadata}::jsonb)`;
       report.inserted++;

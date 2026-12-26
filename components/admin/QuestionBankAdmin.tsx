@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Copy, Check, Upload, FileDown, Sparkles } from 'lucide-react';
-import { SYLLABUS, TOTAL_TARGET } from '../../data/syllabus';
+import { SYLLABUS, TOTAL_TARGET, STANDARDS_MIX_TARGET } from '../../data/syllabus';
+import { STANDARDS_TRACKS, StandardsTrack } from '../../data/standards';
 import { CSV_HEADER, validateQuestionCsv, ValidationResult } from '../../modules/question-bank/csv';
 import { buildQuestionPrompt } from '../../modules/question-bank/prompt';
 
@@ -15,6 +16,7 @@ const QuestionBankAdmin: React.FC = () => {
   const [count, setCount] = useState(25);
   const [startNumber, setStartNumber] = useState(1);
   const [avoid, setAvoid] = useState('');
+  const [standards, setStandards] = useState<StandardsTrack>('both');
   const [prompt, setPrompt] = useState('');
   const [copied, setCopied] = useState(false);
 
@@ -37,8 +39,9 @@ const QuestionBankAdmin: React.FC = () => {
   };
   useEffect(() => { loadCounts(); }, []);
 
-  const countFor = (subj: string, status?: string) =>
-    counts.filter((c) => c.subject === subj && (!status || c.status === status))
+  const countFor = (subj: string, status?: string, std?: string) =>
+    counts.filter((c) => c.subject === subj && (!status || c.status === status)
+      && (!std || c.standards === std))
       .reduce((n, c) => n + Number(c.n || 0), 0);
 
   const generatePrompt = () => {
@@ -47,6 +50,7 @@ const QuestionBankAdmin: React.FC = () => {
       count: Math.max(1, Math.min(200, count || 25)),
       startNumber: Math.max(1, startNumber || 1),
       avoidQuestions: avoid,
+      standards,
     }));
     setCopied(false);
   };
@@ -110,7 +114,10 @@ const QuestionBankAdmin: React.FC = () => {
         <BookOpen className="w-5 h-5" /> Question bank — syllabus, AI prompt &amp; bulk upload
       </h2>
       <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-        Target {TOTAL_TARGET} questions (150 per subject). Copy the prompt into any AI tool,
+        Target {TOTAL_TARGET} questions (150 per subject; tag balance per subject
+        ~{STANDARDS_MIX_TARGET.both} both/common + {STANDARDS_MIX_TARGET.indian} Indian +
+        {' '}{STANDARDS_MIX_TARGET.international} International, so Indian-only and
+        International-only candidates each have a viable pool). Copy the prompt into any AI tool,
         generate a CSV, then upload it here — duplicates (same id or same question text) are
         flagged before anything is imported. Imported rows keep their CSV status; AI output
         arrives as <b>draft</b> for review before approval.
@@ -122,7 +129,7 @@ const QuestionBankAdmin: React.FC = () => {
           <thead>
             <tr className="text-left text-gray-500 dark:text-gray-400">
               <th className="py-1 pr-4">Subject</th><th className="py-1 pr-4">Topics</th>
-              <th className="py-1 pr-4">In bank</th><th className="py-1 pr-4">Approved</th><th className="py-1">Target</th>
+              <th className="py-1 pr-4">In bank</th><th className="py-1 pr-4">Approved</th><th className="py-1 pr-4">Indian / Intl / Both</th><th className="py-1">Target</th>
             </tr>
           </thead>
           <tbody className="text-gray-800 dark:text-gray-200">
@@ -132,6 +139,7 @@ const QuestionBankAdmin: React.FC = () => {
                 <td className="py-1 pr-4">{s.topics.length}</td>
                 <td className="py-1 pr-4">{countFor(s.subject)}</td>
                 <td className="py-1 pr-4">{countFor(s.subject, 'approved')}</td>
+                <td className="py-1 pr-4">{countFor(s.subject, undefined, 'indian')} / {countFor(s.subject, undefined, 'international')} / {countFor(s.subject, undefined, 'both')}</td>
                 <td className="py-1">{s.targetQuestions}</td>
               </tr>
             ))}
@@ -159,7 +167,7 @@ const QuestionBankAdmin: React.FC = () => {
       <h3 className="mt-8 text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
         <Sparkles className="w-5 h-5" /> 1. Get the question-generation prompt
       </h3>
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-3">
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mt-3">
         <div>
           <label className={labelCls}>Subject</label>
           <select className={inputCls} value={subjectName}
@@ -173,6 +181,15 @@ const QuestionBankAdmin: React.FC = () => {
             <option value="">Whole subject (all topics)</option>
             {subject.topics.map((t) => (
               <option key={t.title} value={t.title}>{t.title} (target {t.targetQuestions})</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className={labelCls}>Standards scope</label>
+          <select className={inputCls} value={standards}
+            onChange={(e) => setStandards(e.target.value as StandardsTrack)}>
+            {STANDARDS_TRACKS.map((t) => (
+              <option key={t.value} value={t.value}>{t.label}</option>
             ))}
           </select>
         </div>
