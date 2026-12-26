@@ -1,0 +1,11 @@
+{
+  "name": "concrete-sampoorna-exam-portal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Concrete Sampoorna — Concrete QA/QC Academy exam portal (Vercel serverless + Neon).",
+  "dependencies": {
+    "@google/genai": "^1.13.0",
+    "@neondatabase/serverless": "^1.0.1",
+    "next": "^14.2.0"
+  }
+}
