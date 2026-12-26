@@ -1,5 +1,7 @@
 # Concrete Sampoorna — Concrete QA/QC Academy
 
+
+
 Training & exam portal for **concrete.examsampoorna.com**, by **Manoj Balakrishnan**
 (QA/QC Manager / Concrete Technologist; Founder, Exam Sampoorna & Olympiad Sampoorna).
 Adapted from `manojvarkala/Exam-Portal` — original repo untouched.
@@ -69,3 +71,4 @@ sample questions are used as fallback.
   plain `vite build` needs react/react-dom/react-router-dom/lucide-react/
   @react-pdf/renderer + vite/typescript added as devDependencies first.
 - Attempts are tracked per simulated user id, not real accounts.
+> Sampoorna (संपूर्ण) — complete, whole, perfected. Complete concrete QA/QC mastery.
