@@ -83,10 +83,13 @@ export const MODULES: ModuleDefinition[] = [
   },
   {
     id: 'courses',
-    title: 'Courses & lessons',
-    status: 'placeholder',
+    title: 'Courses & lessons (materials + planned video courses)',
+    status: 'ready',
     tables: ['courses', 'course_modules', 'lessons', 'enrollments', 'lesson_progress'],
-    notes: 'Schema only. Switch on when lesson content exists; exams link via metadata.',
+    notes: 'Course materials for all 8 subjects in data/materials/*.ts (study notes, ' +
+      'formulas, IS/International standards refs, mistakes, revision checklist) with ' +
+      '10 planned video lessons per subject. Lessons table has additive video columns ' +
+      '(provider/thumbnail/transcript/free-preview/standards track). UI/API when videos record.',
   },
   {
     id: 'question-bank',

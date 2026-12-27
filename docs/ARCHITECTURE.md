@@ -15,7 +15,7 @@ new `api/<name>.ts` + new page/route + one entry in `modules/registry.ts`.
 | exam-history | ready | `exam_results` | `/api/results` GET/POST | `/profile` |
 | certificates | ready | `certificates` | `/api/certificates` GET/POST, public `?verify=` | `/certificate`, `/profile` |
 | payments | placeholder | `plans`, `orders`, `payments`, `entitlements`, `webhook_events` | `/api/payments` (checkout 501) | `/profile` plan section |
-| courses | placeholder | `courses`, `course_modules`, `lessons`, `enrollments`, `lesson_progress` | — | — |
+| courses | ready | `courses`, `course_modules`, `lessons`, `enrollments`, `lesson_progress` | — | — |
 | trainers | ready | `trainers`, `trainer_exams`, `trainer_courses` | — (admin API later) | `/trainers` |
 | question-bank | ready | `question_bank` | `/api/admin-question-bank` | `/admin` |
 | notifications | planned | `notifications` | — | — |

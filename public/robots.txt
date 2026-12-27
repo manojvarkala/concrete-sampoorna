@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /#/admin
+Disallow: /#/dashboard
+Disallow: /#/profile
+Disallow: /#/exam/
+Disallow: /#/results
+Disallow: /#/certificate
+Disallow: /api/
+
+Sitemap: https://concrete.examsampoorna.com/sitemap.xml

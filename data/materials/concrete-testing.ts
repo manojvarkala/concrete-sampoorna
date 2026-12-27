@@ -1,0 +1,222 @@
+import type { SubjectMaterial } from './types';
+
+export const concreteTestingMaterial: SubjectMaterial = {
+  code: 'CT',
+  subject: 'Concrete Testing',
+  slug: 'concrete-testing',
+  overview:
+    'Concrete testing turns a delivery of fresh concrete into evidence: that the consistence, temperature and air content were right at placing, and that the hardened concrete reaches its specified strength and durability. In Gulf QA/QC work, where heat, long hauls and chloride exposure punish weak sampling or curing, the credibility of every result depends on representative samples, calibrated equipment and records that trace each specimen back to its pour.',
+  learningOutcomes: [
+    'Carry out and interpret the common fresh-concrete tests: slump or flow, fresh density, air content and temperature.',
+    'Take representative samples at the required frequency and maintain unbroken identification from truck to test report.',
+    'Make, cure, handle and test cube or cylinder specimens so that results reflect the concrete, not the testing process.',
+    'Apply identity and acceptance criteria correctly, distinguishing mean-result and individual-result rules.',
+    'Plan a proportionate investigation of non-conforming results, using cores and non-destructive tests as supplementary evidence.',
+  ],
+  studyNotes: [
+    {
+      topic: 'Fresh concrete tests',
+      keyPoints: [
+        'The slump test measures consistence, not quality: a slump inside the specified tolerance with a cohesive, non-segregating appearance is the pass condition, and the type of slump (true, shear or collapse) should be observed and recorded.',
+        'High-consistence and self-compacting mixes are assessed by flow or slump-flow spread and flow time rather than a conventional slump, which saturates and stops discriminating at high workability.',
+        'Fresh density checks yield and batching accuracy; a density well below the theoretical value points to excess air, wrong batch quantities or incorrect specific gravities.',
+        'Air content by the pressure method needs the aggregate correction factor for the actual aggregates, otherwise the reading systematically misstates the air in the paste.',
+        'Concrete temperature at discharge or placing is a fresh-concrete acceptance property in hot weather, measured in the concrete mass with a calibrated thermometer, not inferred from air temperature.',
+      ],
+    },
+    {
+      topic: 'Sampling',
+      keyPoints: [
+        'A representative sample is built from increments taken across the discharge, remixed before testing, rather than a single scoop from the first or last material out of the drum.',
+        'Sampling frequency is set by the specification and the governing standard, typically linked to volume placed, number of loads or pour duration; the pour plan should state it before concreting starts.',
+        'Every sample carries a unique identity tying it to date, mix code, delivery ticket, truck, element and location in the structure, so a later low result can be traced to the concrete it represents.',
+        'Fresh tests and specimen making happen promptly after sampling, within the time limits of the test method, because slump loss and temperature rise continue in the sample container.',
+        'Sampling is a hold point in disguise: if no sample was taken, there is no strength evidence for that concrete, however good it looked during placing.',
+      ],
+    },
+    {
+      topic: 'Specimen making & curing',
+      keyPoints: [
+        'Moulds must be clean, rigid, correctly sized and lightly oiled; specimens are compacted in layers by the specified rodding or vibration so entrapped air is removed without segregation.',
+        'Specimens stay protected in their moulds for the initial curing period, are demoulded without damage at the specified time, and are then cured in water or a moist environment at the controlled temperature the standard requires.',
+        'Curing temperature and moisture directly move the measured strength: specimens left drying in Gulf heat or in an overheated tank will understate, or distort, the potential strength of the delivered concrete.',
+        'Labelling must survive curing: mark each specimen durably at demoulding and keep the register linking specimen identity, sample identity and test age.',
+        'Standard-cured specimens measure the potential strength of the delivered concrete; match-cured or site-cured specimens answer a different question about in-place strength development, and the two should never be mixed in one acceptance set.',
+      ],
+    },
+    {
+      topic: 'Compressive strength testing',
+      keyPoints: [
+        'Cube and cylinder results for the same concrete differ systematically, with cylinders generally lower; convert only with the relationship the governing standard or specification permits, never by habit.',
+        'Specimens are tested surface-dry or in the moisture condition the method specifies, centred and aligned in the machine, with loading applied at the controlled stress rate until failure.',
+        'Failure pattern is diagnostic: a normal pattern supports the result, while unusual cracking, or failure starting at a damaged face, suggests capping, alignment or specimen defects that must be reported, not hidden.',
+        'Seven-day results are an early-warning indicator of trend and maturity, not a substitute for the specified acceptance age, and the 7-to-28-day ratio varies with binder type and replacement level.',
+        'Machine capacity, platen condition and calibration status bound the credibility of every result; an out-of-calibration machine invalidates confidence in results back to the last good calibration.',
+      ],
+    },
+    {
+      topic: 'Acceptance criteria',
+      keyPoints: [
+        'Identity testing checks whether the delivered concrete belongs to the specified strength class, using criteria on the mean of a group of results and on individual results.',
+        'The mean criterion protects the characteristic strength of the population, while the individual-result criterion catches a single very low result that a good mean could otherwise mask.',
+        'Criteria differ between standards tracks and between production control and identity testing, so apply the exact rules the project specification invokes, with the correct specimen shape and test age.',
+        'A result is only entered into an acceptance set if its sampling, curing and testing were valid; invalid specimens are excluded by documented rules, not by convenience.',
+        'Track results on control charts as they arrive: a drifting mean or widening scatter is actionable information long before a formal criterion is breached.',
+      ],
+    },
+    {
+      topic: 'Non-conforming results',
+      keyPoints: [
+        'First verify the result itself: specimen identity, age, curing records, machine calibration, loading and calculation errors account for a share of apparent failures.',
+        'Then establish what concrete the result represents and its structural significance, involving the designer early rather than retesting quietly until a pass appears.',
+        'Cores drilled from the structure give direct evidence of in-place strength, interpreted with allowances for core size, length-to-diameter ratio, moisture condition, drilling damage and reinforcement in the core.',
+        'Rebound hammer and ultrasonic pulse velocity are comparative, supplementary tools: useful for mapping uniformity and choosing core locations, not standalone measures of characteristic strength.',
+        'Load testing is a last-resort, designer-led proof of structural adequacy when calculation and material evidence cannot settle the question, with acceptance behaviour agreed before the test.',
+      ],
+    },
+    {
+      topic: 'Durability tests',
+      keyPoints: [
+        'Water permeability tests measure how readily water passes through hardened concrete under pressure and are sensitive to curing and to the surface zone quality.',
+        'Chloride penetration and migration tests estimate resistance to chloride ingress, the governing durability concern for Gulf coastal and marine exposure, but accelerated electrical results need careful interpretation against the specified limits.',
+        'Sorptivity and absorption tests characterise the near-surface pore structure that controls ingress of water and dissolved salts during wetting and drying cycles.',
+        'Rapid chloride permeability results are an electrical indication influenced by pore-solution chemistry as well as pore structure, so mixes with different binders are not always directly comparable by that number alone.',
+        'Durability specimens are as curing-sensitive as strength specimens: poor laboratory curing can fail a mix that was correctly designed and produced.',
+      ],
+    },
+    {
+      topic: 'Aggregate & cement tests (lab)',
+      keyPoints: [
+        'Sieve analysis verifies grading against the approved envelope and detects source or stockpile drift before it shows up as slump or strength variation.',
+        'Specific gravity and water absorption feed absolute-volume proportions and batch-water correction, so they are production-control data, not academic characterisation.',
+        'Cement setting time and soundness checks guard against abnormal cement behaviour that would disrupt placing, finishing and volume stability.',
+        'Material test frequency follows the specification and the risk of variation: a new source, a visible change in the stockpile or a drift in concrete results each justify extra testing.',
+        'Keep aggregate and cement results filed by source and date so a concrete non-conformance can be correlated with the materials actually batched that week.',
+      ],
+    },
+    {
+      topic: 'Testing equipment & calibration',
+      keyPoints: [
+        'Compression machines are calibrated over the load range actually used, with traceability to national standards, and verified after repair, relocation or any suspect result.',
+        'Slump cones, moulds, flow apparatus and air meters need dimensional and functional checks; a dented cone or leaking air meter biases every result it touches.',
+        'Curing tanks and rooms need continuous temperature control and monitoring records, with alarms or daily checks that catch a failed heater or chiller before a batch of specimens is compromised.',
+        'Balances, thermometers, timers and measuring devices used in testing belong on the same calibration register, each with an identity, interval and due date.',
+        'Out-of-calibration equipment triggers an impact assessment of results produced since the last valid calibration, documented as part of the quality record.',
+      ],
+    },
+    {
+      topic: 'Test reports & records',
+      keyPoints: [
+        'A test report identifies the sample and specimen, mix and element, dates of casting and testing, age at test, method used, individual results and the acceptance criterion applied.',
+        'Reports state facts and conformity against the specified criterion; interpretation, concessions and structural decisions belong to the responsible engineer and are recorded separately.',
+        'Trending results by mix, plant and element exposes drift, scatter changes and recurring low results earlier than pass/fail reporting alone.',
+        'Retention periods for test records follow the contract and quality plan, and records must remain retrievable and legible for the life of the structure where required.',
+        'Corrections to issued reports are made by amended reports with an audit trail, never by overwriting the original result.',
+      ],
+    },
+  ],
+  keyFormulas: [
+    {
+      name: 'Compressive strength',
+      formula: 'f = P ÷ A',
+      notes: 'P is the maximum load at failure and A is the loaded cross-sectional area; with P in newtons and A in mm² the result is directly in MPa (N/mm²).',
+    },
+    {
+      name: 'Fresh density',
+      formula: 'Density (kg/m³) = (Mass of filled container − Mass of empty container) ÷ Container volume',
+      notes: 'Compare with the theoretical density from absolute volumes to check yield and batching accuracy.',
+    },
+    {
+      name: 'Yield from fresh density',
+      formula: 'Yield (m³) = Total batch mass (kg) ÷ Fresh density (kg/m³)',
+      notes: 'Yield above the nominal batch volume indicates the delivered cubic metre contains less binder than designed.',
+    },
+    {
+      name: 'Mean and standard deviation of results',
+      formula: 'Mean = Σx ÷ n;  σ = √[ Σ(x − mean)² ÷ (n − 1) ]',
+      notes: 'Used in production control and acceptance checks; the sample standard deviation uses n − 1 in the denominator.',
+    },
+    {
+      name: 'Estimated characteristic strength',
+      formula: 'f_characteristic ≈ f_mean − 1.65 × σ',
+      notes: 'Valid as a large-sample estimate for a normal distribution with about 5% of results below characteristic strength; formal acceptance follows the governing standard criteria.',
+    },
+    {
+      name: 'Aggregate water absorption',
+      formula: 'Absorption (%) = [(SSD mass − Oven-dry mass) ÷ Oven-dry mass] × 100',
+      notes: 'SSD is the saturated surface-dry condition; absorption together with total moisture content gives the free surface moisture for batch-water correction.',
+    },
+    {
+      name: 'Loading rate from stress rate',
+      formula: 'Load rate (kN/s) = Stress rate (MPa/s) × Loaded area (mm²) ÷ 1000',
+      notes: 'Set the machine to the stress rate the test method specifies for the specimen size in use; the same load rate is not correct for every cube or cylinder size.',
+    },
+  ],
+  standards: {
+    indian: [
+      'IS 1199 — Methods of sampling and analysis of fresh concrete',
+      'IS 516 — Methods of tests for strength of concrete',
+      'IS 456 — Plain and reinforced concrete: code of practice',
+      'IS 383 — Coarse and fine aggregate for concrete: specification',
+      'IS 2386 — Methods of test for aggregates for concrete',
+      'IS 4031 — Methods of physical tests for hydraulic cement',
+      'IS 3085 — Method of test for permeability of cement mortar and concrete',
+      'IS 13311 — Non-destructive testing of concrete (ultrasonic pulse velocity and rebound hammer)',
+    ],
+    international: [
+      'BS EN 12350 — Testing fresh concrete (sampling, slump, flow, density, air content series)',
+      'BS EN 12390 — Testing hardened concrete (specimen making, curing and compressive strength series)',
+      'BS EN 206 — Concrete: specification, performance, production and conformity',
+      'BS EN 12504 — Testing concrete in structures (cores and non-destructive tests series)',
+      'BS EN 933 — Tests for geometrical properties of aggregates',
+      'BS EN 1097 — Tests for mechanical and physical properties of aggregates',
+      'BS EN 196 — Methods of testing cement',
+      'ASTM C143 — Slump of hydraulic-cement concrete',
+      'ASTM C231 — Air content of freshly mixed concrete by the pressure method',
+      'ASTM C39 — Compressive strength of cylindrical concrete specimens',
+      'ASTM C31 — Making and curing concrete test specimens in the field',
+      'ASTM C42 — Obtaining and testing drilled cores and sawed beams of concrete',
+      'ASTM C1202 — Electrical indication of concrete ability to resist chloride ion penetration',
+    ],
+    common: [
+      'Apply the test methods and acceptance criteria of the standards track the project specification invokes; do not combine specimen types or criteria across tracks.',
+      'A result is evidence only when sampling, specimen making, curing, calibration and reporting are all traceable for that specimen.',
+      'Non-destructive results support, but do not replace, direct strength evidence when conformity of a strength class is in question.',
+    ],
+  },
+  commonMistakes: [
+    'Sampling from the first discharge out of the drum instead of combining increments across the load, then treating the result as representative of the whole truck.',
+    'Leaving specimens to dry in site heat before demoulding, or curing them in an unmonitored tank, and then blaming the mix for low strength.',
+    'Comparing cylinder results directly with a cube-based grade, or applying acceptance criteria from a different standards track than the specification invokes.',
+    'Judging conformity on the mean alone and overlooking an individual result below the permitted minimum.',
+    'Treating rebound hammer or pulse velocity numbers as direct measures of characteristic strength during a non-conformance investigation.',
+    'Testing on an out-of-calibration machine, or with a damaged mould or slump cone, and issuing the results without qualification.',
+  ],
+  revisionChecklist: [
+    'Can I run through the slump, flow, fresh density, air content and temperature tests, including what each result does and does not prove?',
+    'Can I describe representative sampling, the frequency basis, and the identification chain from delivery ticket to test report?',
+    'Can I state the specimen making, demoulding and curing conditions that make a strength result valid?',
+    'Can I convert a failure load to compressive strength, explain cube versus cylinder differences, and read a failure pattern?',
+    'Can I apply mean and individual-result acceptance criteria for the track specified, and explain why both criteria exist?',
+    'Can I set out the investigation sequence for a low result, including core testing and the proper role of rebound hammer and pulse velocity?',
+    'Can I match durability tests (permeability, chloride, sorptivity, absorption) to the exposure risk they assess?',
+    'Can I list the calibration and record-keeping controls that make laboratory results defensible under audit?',
+  ],
+  videoCourse: {
+    slug: 'concrete-testing',
+    title: 'Concrete Testing Video Course',
+    lessons: [
+      { title: 'Fresh concrete tests: slump, flow, density, air and temperature', topic: 'Fresh concrete tests', durationMinutes: 14, kind: 'video', status: 'planned', freePreview: true },
+      { title: 'Representative sampling and traceability', topic: 'Sampling', durationMinutes: 10, kind: 'video', status: 'planned', freePreview: false },
+      { title: 'Making and curing specimens correctly', topic: 'Specimen making & curing', durationMinutes: 12, kind: 'video', status: 'planned', freePreview: false },
+      { title: 'Compressive strength testing and failure patterns', topic: 'Compressive strength testing', durationMinutes: 13, kind: 'video', status: 'planned', freePreview: false },
+      { title: 'Acceptance criteria: mean and individual rules', topic: 'Acceptance criteria', durationMinutes: 12, kind: 'video', status: 'planned', freePreview: false },
+      { title: 'Investigating non-conforming results and core testing', topic: 'Non-conforming results', durationMinutes: 13, kind: 'video', status: 'planned', freePreview: false },
+      { title: 'Durability tests for chloride and permeability', topic: 'Durability tests', durationMinutes: 12, kind: 'video', status: 'planned', freePreview: false },
+      { title: 'Aggregate and cement laboratory tests', topic: 'Aggregate & cement tests (lab)', durationMinutes: 11, kind: 'video', status: 'planned', freePreview: false },
+      { title: 'Equipment checks and calibration control', topic: 'Testing equipment & calibration', durationMinutes: 10, kind: 'video', status: 'planned', freePreview: false },
+      { title: 'Test reports, trending and record retention', topic: 'Test reports & records', durationMinutes: 8, kind: 'video', status: 'planned', freePreview: false },
+    ],
+    totalMinutes: 115,
+  },
+};

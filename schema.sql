@@ -496,3 +496,17 @@ ON CONFLICT (slug) DO NOTHING;
 DROP TRIGGER IF EXISTS trainers_set_updated_at ON trainers;
 CREATE TRIGGER trainers_set_updated_at BEFORE UPDATE ON trainers
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- MODULE: courses — video lessons (additive, 2026-12-26).
+-- Course materials live in data/materials/*.ts (study notes, formulas,
+-- standards refs, mistakes, revision checklist + planned video lessons).
+-- When videos are recorded, lessons rows carry the stream; nothing
+-- existing changes. media_url = playback URL, provider = host name.
+ALTER TABLE lessons ADD COLUMN IF NOT EXISTS provider VARCHAR(40);
+ALTER TABLE lessons ADD COLUMN IF NOT EXISTS thumbnail_url TEXT;
+ALTER TABLE lessons ADD COLUMN IF NOT EXISTS transcript_url TEXT;
+ALTER TABLE lessons ADD COLUMN IF NOT EXISTS is_free_preview BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE lessons ADD COLUMN IF NOT EXISTS standards_track VARCHAR(20)
+    CHECK (standards_track IN ('indian','international','both'));
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS subject VARCHAR(120);
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS exam_id UUID REFERENCES exams(id) ON DELETE SET NULL;
