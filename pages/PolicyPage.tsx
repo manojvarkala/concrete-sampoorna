@@ -38,6 +38,7 @@ const PAGES: Record<string, { title: string; intro: string; sections: Section[] 
       ]},
       { h: 'How we use it', p: [
         'To run your account and exams, suggest the right standards track, issue and verify certificates, and improve question quality. We do not sell personal data.',
+        'Transactional email: we use Brevo to send account emails you trigger — email verification and password-reset links. A reminder about an unfinished verification is sent only if you separately ticked the reminder opt-in at registration; we never send unsolicited mail to incomplete registrations. Verification/reset tokens are stored only as hashes and expire automatically.',
       ]},
       { h: 'Cookies & sessions', p: ['We use a secure session cookie to keep you signed in. We do not use advertising trackers on the exam portal.'] },
       { h: 'Your rights', p: ['You may request access to, correction of, or deletion of your account data by contacting us. Certificate verification records may be retained so issued certificates remain verifiable.'] },

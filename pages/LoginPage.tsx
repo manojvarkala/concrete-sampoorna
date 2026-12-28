@@ -9,7 +9,7 @@ import { mockApi, AuthStatus } from '../services/mockApi';
 // Real email + password login. Registration flow is admin-first:
 // until the admin account exists, only the admin setup form is shown
 // (requires the server setup code); afterwards users register as free.
-type Mode = 'login' | 'register' | 'setup';
+type Mode = 'login' | 'register' | 'setup' | 'forgot';
 
 const inputCls =
   'mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white shadow-sm focus:border-primary-500 focus:ring-primary-500 sm:text-sm px-3 py-2 border';
@@ -27,6 +27,8 @@ const LoginPage: React.FC = () => {
   const [linkedinUrl, setLinkedinUrl] = useState('');
   const [socialProfiles, setSocialProfiles] = useState('');
   const [talentPoolOptIn, setTalentPoolOptIn] = useState(false);
+  const [reminderOptIn, setReminderOptIn] = useState(false);
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -51,8 +53,12 @@ const LoginPage: React.FC = () => {
         phone: phone.trim() || undefined,
         linkedinUrl: linkedinUrl.trim() || undefined,
         socialProfiles: socialProfiles.trim() || undefined,
-        talentPoolOptIn,
+        talentPoolOptIn, reminderOptIn,
       });
+      else if (mode === 'forgot') {
+        setNotice(await mockApi.forgotPassword(email));
+        return;
+      }
       else await login(email, password);
       navigate('/dashboard');
     } catch (err: any) {
@@ -117,6 +123,7 @@ const LoginPage: React.FC = () => {
                   <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Email</label>
                   <input id="email" type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
                 </div>
+                {mode !== 'forgot' && (
                 <div>
                   <label htmlFor="password" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Password</label>
                   <input
@@ -127,6 +134,7 @@ const LoginPage: React.FC = () => {
                   />
                   {mode !== 'login' && <p className="mt-1 text-xs text-gray-500">At least 10 characters.</p>}
                 </div>
+                )}
                 {mode === 'register' && (
                   <>
                     <div>
@@ -161,11 +169,20 @@ const LoginPage: React.FC = () => {
                   </div>
                 )}
                 {error && <p className="text-sm text-red-600 dark:text-red-400" role="alert">{error}</p>}
+                {notice && <p className="text-sm text-green-700" role="status">{notice}</p>}
+                {mode === 'login' && (
+                  <p className="text-sm"><button type="button" className="font-medium text-primary-600 hover:underline"
+                    onClick={() => { setMode('forgot'); setError(''); setNotice(''); }}>Forgot password?</button></p>
+                )}
+                {mode === 'forgot' && (
+                  <p className="text-sm"><button type="button" className="font-medium text-primary-600 hover:underline"
+                    onClick={() => { setMode('login'); setError(''); setNotice(''); }}>Back to sign in</button></p>
+                )}
                 <button
                   type="submit" disabled={busy}
                   className="w-full py-2 px-4 rounded-md bg-primary-600 hover:bg-primary-700 text-white font-medium disabled:opacity-50"
                 >
-                  {busy ? 'Please wait…' : mode === 'setup' ? 'Create admin account' : mode === 'register' ? 'Create free account' : 'Sign in'}
+                  {busy ? 'Please wait…' : mode === 'setup' ? 'Create admin account' : mode === 'register' ? 'Create free account' : mode === 'forgot' ? 'Send reset link' : 'Sign in'}
                 </button>
                 {mode === 'register' && (
                   <p className="text-xs text-gray-500 dark:text-gray-400">

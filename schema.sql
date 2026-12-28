@@ -579,3 +579,29 @@ CREATE TABLE IF NOT EXISTS rate_limit_buckets (
 );
 CREATE INDEX IF NOT EXISTS rate_limit_buckets_window_idx
     ON rate_limit_buckets (window_start);
+
+-- Brevo email verification + password reset (2026-12-28). Additive.
+-- email_verified_at already added above; existing/admin accounts are
+-- never locked out — unverified is a flag, not a login block.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_sent_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS auth_tokens (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    purpose VARCHAR(20) NOT NULL CHECK (purpose IN ('verify_email','password_reset')),
+    token_hash VARCHAR(64) NOT NULL UNIQUE, -- SHA-256 hex, never raw token
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS auth_tokens_user_idx
+    ON auth_tokens (user_id, purpose, used_at);
+-- Failed/incomplete registration, productive use ONLY with consent:
+-- separate reminder opt-in (default off) + analytics-ready status.
+-- No unsolicited mail is ever sent from these fields.
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS registration_reminder_opt_in
+    BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS registration_reminder_opted_at TIMESTAMPTZ;
+-- Admins count as verified (bootstrap already sets it for new installs).
+UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW())
+ WHERE role = 'admin';
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;

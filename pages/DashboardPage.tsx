@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { mockApi } from '../services/mockApi';
 import { Award, BookOpen, Layers, Target } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import ExamCard from '../components/dashboard/ExamCard';
@@ -6,6 +7,7 @@ import Spinner from '../components/common/Spinner';
 
 const DashboardPage: React.FC = () => {
   const { exams, user, isLoading, attempts } = useAppContext();
+  const [resendMsg, setResendMsg] = useState('');
   if (isLoading) return <Spinner text="Loading exams..." />;
   const practice = Object.entries(attempts).filter(([k]) => k.endsWith('_practice')).reduce((s, [, v]) => s + v, 0);
   const official = Object.entries(attempts).filter(([k]) => k.endsWith('_paid')).reduce((s, [, v]) => s + v, 0);
@@ -33,6 +35,18 @@ const DashboardPage: React.FC = () => {
           ))}
         </div>
       </section>
+      {user && user.emailVerified === false && (
+        <div className="mt-6 rounded-2xl border border-gold-500 bg-amber-50 p-4 text-sm text-amber-900">
+          <strong>Please verify your email.</strong> We sent a verification link to {user.email}.
+          You can keep practising meanwhile.
+          <button type="button" className="ml-3 font-semibold underline"
+            onClick={async () => {
+              try { await mockApi.resendVerification(); setResendMsg('Verification email sent again.'); }
+              catch (e: any) { setResendMsg(e?.message || 'Could not resend.'); }
+            }}>Resend verification email</button>
+          {resendMsg && <span className="ml-3" role="status">{resendMsg}</span>}
+        </div>
+      )}
       <div className="mb-5 mt-10 flex items-end justify-between">
         <div><h2 className="text-2xl font-bold">Subject exams</h2><p className="text-sm text-slate-500">Choose a subject to practise or certify.</p></div>
       </div>

@@ -15,6 +15,8 @@ import HomePage from './pages/HomePage';
 import PolicyPage from './pages/PolicyPage';
 import TrainersPage from './pages/TrainersPage';
 import VerifyPage from './pages/VerifyPage';
+import VerifyEmailPage from './pages/VerifyEmailPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 import BookstoreSection from './components/home/BookstoreSection';
 import { Link } from 'react-router-dom';
 
@@ -56,6 +58,8 @@ const Main: React.FC = () => {
           <Route path="/bookstore" element={<div className="mx-auto max-w-7xl"><BookstoreSection /></div>} />
           <Route path="/trainers" element={<TrainersPage />} />
           <Route path="/verify" element={<VerifyPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/dashboard" element={user ? <DashboardPage /> : <Navigate to="/login" />} />
           <Route path="/exam/:examId/:type" element={user ? <ExamPage /> : <Navigate to="/login" />} />

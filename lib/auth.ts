@@ -12,6 +12,8 @@ export interface SessionUser {
   email: string;
   name: string;
   type: Role;
+  /** Login is allowed unverified (flagged in UI); admin/existing never locked out. */
+  emailVerified: boolean;
 }
 
 const COOKIE_NAME = 'cs_session';
@@ -177,13 +179,13 @@ export async function requireUser(
   if (!claims.sub || claims.exp < Math.floor(Date.now() / 1000)) return null;
 
   const rows = await sql`
-    SELECT id, email, name, role, disabled, token_version
+    SELECT id, email, name, role, disabled, token_version, email_verified_at
     FROM users WHERE id = ${claims.sub} LIMIT 1`;
   if (!rows.length) return null;
   const row = rows[0];
   if (row.disabled || row.token_version !== claims.tv) return null;
   if (roles && !roles.includes(row.role)) return null;
-  return { id: row.id, email: row.email, name: row.name, type: row.role };
+  return { id: row.id, email: row.email, name: row.name, type: row.role, emailVerified: Boolean(row.email_verified_at) };
 }
 
 export function unauthorized(message = 'Sign in required') {

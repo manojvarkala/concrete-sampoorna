@@ -26,6 +26,8 @@ import {
   SessionUser,
 } from '../lib/auth';
 import { rateLimit, rateLimitIp, tooManyRequests } from '../lib/rateLimit';
+import { sendMail } from '../lib/mail';
+import { createToken, consumeToken } from '../lib/tokens';
 
 export const config = { runtime: 'edge' };
 
@@ -38,7 +40,27 @@ async function hasAdmin(): Promise<boolean> {
 }
 
 function publicUser(row: any): SessionUser {
-  return { id: row.id, email: row.email, name: row.name, type: row.role };
+  return { id: row.id, email: row.email, name: row.name, type: row.role,
+           emailVerified: Boolean(row.email_verified_at) };
+}
+
+function baseUrl(request: Request): string {
+  return (process.env.APP_BASE_URL || new URL(request.url).origin).replace(/\/$/, '');
+}
+
+async function sendVerification(request: Request, row: any): Promise<boolean> {
+  const token = await createToken(row.id, 'verify_email');
+  const sent = await sendMail({
+    to: row.email, toName: row.name,
+    subject: 'Verify your Concrete Sampoorna email',
+    heading: 'Verify your email',
+    body: `Hello ${row.name}, please confirm this email address for your Concrete Sampoorna account. The link expires in 24 hours.`,
+    ctaLabel: 'Verify email',
+    ctaUrl: `${baseUrl(request)}/#/verify-email?token=${token}`,
+    footer: 'If you did not create this account, you can ignore this email.',
+  });
+  if (sent) await sql`UPDATE users SET verification_sent_at = NOW() WHERE id = ${row.id}`;
+  return sent;
 }
 
 async function signedInResponse(row: any, status = 200) {
@@ -132,6 +154,7 @@ export async function POST(request: Request) {
         linkedinUrl: optText(body.linkedinUrl, 500),
         socialProfiles: optText(body.socialProfiles, 1000),
         talentPoolOptIn: body.talentPoolOptIn === true,
+        reminderOptIn: body.reminderOptIn === true,
       };
       const passwordHash = await hashPassword(password);
       const isBootstrap = action === 'bootstrap';
@@ -142,25 +165,39 @@ export async function POST(request: Request) {
         // row too (empty fields), like every other account.
         const rows = await sql`
           WITH new_user AS (
-            INSERT INTO users (email, name, password_hash, role, bootstrap_admin)
-            VALUES (${email}, ${name.trim()}, ${passwordHash}, ${isBootstrap ? 'admin' : 'free'}, ${isBootstrap})
-            RETURNING id, email, name, role, token_version
+            INSERT INTO users (email, name, password_hash, role, bootstrap_admin, email_verified_at)
+            VALUES (${email}, ${name.trim()}, ${passwordHash}, ${isBootstrap ? 'admin' : 'free'}, ${isBootstrap},
+                    ${isBootstrap ? new Date().toISOString() : null}::timestamptz)
+            RETURNING id, email, name, role, token_version, email_verified_at
           ), new_profile AS (
             INSERT INTO user_profiles
               (user_id, phone, linkedin_url, social_profiles,
-               talent_pool_opt_in, talent_pool_opted_at)
+               talent_pool_opt_in, talent_pool_opted_at,
+               registration_reminder_opt_in, registration_reminder_opted_at)
             SELECT id, ${isBootstrap ? null : profileInput.phone}::text,
               ${isBootstrap ? null : profileInput.linkedinUrl}::text,
               ${isBootstrap ? null : profileInput.socialProfiles}::text,
               ${!isBootstrap && profileInput.talentPoolOptIn}::boolean,
-              ${!isBootstrap && profileInput.talentPoolOptIn ? new Date().toISOString() : null}::timestamptz
+              ${!isBootstrap && profileInput.talentPoolOptIn ? new Date().toISOString() : null}::timestamptz,
+              ${!isBootstrap && profileInput.reminderOptIn}::boolean,
+              ${!isBootstrap && profileInput.reminderOptIn ? new Date().toISOString() : null}::timestamptz
             FROM new_user
             ON CONFLICT (user_id) DO NOTHING
             RETURNING user_id
           )
-          SELECT u.id, u.email, u.name, u.role, u.token_version
+          SELECT u.id, u.email, u.name, u.role, u.token_version, u.email_verified_at
           FROM new_user u LEFT JOIN new_profile p ON p.user_id = u.id`;
-        return signedInResponse(rows[0], 201);
+        // Verification mail is best-effort: account works unverified
+        // (flagged), resend is available. Never block registration on mail.
+        let verificationSent = false;
+        if (!isBootstrap) {
+          try { verificationSent = await sendVerification(request, rows[0]); }
+          catch (e) { console.error('verification mail failed:', e); }
+        }
+        const res = await signedInResponse(rows[0], 201);
+        const data = await res.clone().json();
+        return Response.json({ ...data, verificationSent },
+          { status: 201, headers: { 'Set-Cookie': res.headers.get('Set-Cookie') || '' } });
       } catch (error: any) {
         // Unique email, or the single-bootstrap-admin index (concurrent setup).
         if (String(error?.message || '').includes('duplicate key') || error?.code === '23505')
@@ -183,7 +220,7 @@ export async function POST(request: Request) {
       if (!rlEmail.allowed) return tooManyRequests(rlEmail.retryAfterSeconds);
 
       const rows = await sql`
-        SELECT id, email, name, role, password_hash, disabled, token_version,
+        SELECT id, email, name, role, password_hash, disabled, token_version, email_verified_at,
                failed_logins, locked_until
         FROM users WHERE email = ${email} LIMIT 1`;
       const row = rows[0];
@@ -217,6 +254,71 @@ export async function POST(request: Request) {
 
       await sql`UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ${row.id}`;
       return signedInResponse(row);
+    }
+
+    if (action === 'verify-email') {
+      const rl = await rateLimitIp(request, 'auth_verify', 20, 3600);
+      if (!rl.allowed) return tooManyRequests(rl.retryAfterSeconds);
+      const userId = await consumeToken(body.token, 'verify_email');
+      if (!userId)
+        return Response.json({ error: 'This verification link is invalid or has expired. Sign in and resend a new one.' }, { status: 400 });
+      await sql`UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = ${userId}`;
+      return Response.json({ ok: true });
+    }
+
+    if (action === 'resend-verification') {
+      const user = await requireUser(request);
+      if (!user) return Response.json({ error: 'Sign in required' }, { status: 401 });
+      if (user.emailVerified) return Response.json({ ok: true, alreadyVerified: true });
+      const rl = await rateLimit('auth_resend', `user:${user.id}`, 3, 3600);
+      if (!rl.allowed) return tooManyRequests(rl.retryAfterSeconds);
+      const sent = await sendVerification(request, user);
+      return Response.json({ ok: sent, error: sent ? undefined : 'Email could not be sent right now. Please try again later.' },
+        { status: sent ? 200 : 503 });
+    }
+
+    if (action === 'forgot-password') {
+      // Enumeration-safe: identical response whether or not the
+      // account exists; rate-limited per IP + email.
+      const generic = Response.json({ ok: true, message: 'If an account exists for this email, a password reset link has been sent.' });
+      const rlIp = await rateLimitIp(request, 'auth_forgot', 5, 3600);
+      if (!rlIp.allowed) return tooManyRequests(rlIp.retryAfterSeconds);
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      if (!validEmail(email)) return generic;
+      const rlEmail = await rateLimit('auth_forgot', `email:${email}`, 3, 3600);
+      if (!rlEmail.allowed) return generic;
+      const rows = await sql`SELECT id, email, name, disabled FROM users WHERE email = ${email} LIMIT 1`;
+      if (rows.length && !rows[0].disabled) {
+        try {
+          const token = await createToken(rows[0].id, 'password_reset');
+          await sendMail({
+            to: rows[0].email, toName: rows[0].name,
+            subject: 'Reset your Concrete Sampoorna password',
+            heading: 'Reset your password',
+            body: `Hello ${rows[0].name}, use the link below to set a new password. It expires in 1 hour and can be used once.`,
+            ctaLabel: 'Reset password',
+            ctaUrl: `${baseUrl(request)}/#/reset-password?token=${token}`,
+            footer: 'If you did not request this, ignore this email — your password stays unchanged.',
+          });
+        } catch (e) { console.error('reset mail failed:', e); }
+      }
+      return generic;
+    }
+
+    if (action === 'reset-password') {
+      const rl = await rateLimitIp(request, 'auth_reset', 10, 3600);
+      if (!rl.allowed) return tooManyRequests(rl.retryAfterSeconds);
+      if (!validPassword(body.password))
+        return Response.json({ error: 'Password must be at least 10 characters' }, { status: 400 });
+      const userId = await consumeToken(body.token, 'password_reset');
+      if (!userId)
+        return Response.json({ error: 'This reset link is invalid or has expired. Request a new one.' }, { status: 400 });
+      // New password + token_version bump revokes every existing session.
+      await sql`UPDATE users SET password_hash = ${await hashPassword(body.password)},
+                token_version = token_version + 1, failed_logins = 0, locked_until = NULL,
+                email_verified_at = COALESCE(email_verified_at, NOW())
+                WHERE id = ${userId}`;
+      return Response.json({ ok: true });
     }
 
     return Response.json({ error: 'Unknown action' }, { status: 400 });

@@ -36,12 +36,45 @@ export const mockApi = {
 
   register: (name: string, email: string, password: string,
              profile?: { phone?: string; linkedinUrl?: string;
-                         socialProfiles?: string; talentPoolOptIn?: boolean }) =>
+                         socialProfiles?: string; talentPoolOptIn?: boolean; reminderOptIn?: boolean }) =>
     authPost({ action: 'register', name, email, password, ...(profile || {}) }),
 
   // First-run only: creates the admin account with the server setup code.
   bootstrapAdmin: (name: string, email: string, password: string, setupCode: string) =>
     authPost({ action: 'bootstrap', name, email, password, setupCode }),
+
+  verifyEmail: async (token: string): Promise<void> => {
+    const res = await fetch('/api/auth', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'verify-email', token }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Verification failed');
+  },
+
+  resendVerification: async (): Promise<void> => {
+    const res = await fetch('/api/auth', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'resend-verification' }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Could not resend');
+  },
+
+  forgotPassword: async (email: string): Promise<string> => {
+    const res = await fetch('/api/auth', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'forgot-password', email }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Please try again later');
+    return data.message || 'If an account exists for this email, a password reset link has been sent.';
+  },
+
+  resetPassword: async (token: string, password: string): Promise<void> => {
+    const res = await fetch('/api/auth', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'reset-password', token, password }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Reset failed');
+  },
 
   logout: async (): Promise<void> => {
     await fetch('/api/auth', {

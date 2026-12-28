@@ -6,6 +6,7 @@ export interface User {
   email: string;
   name: string;
   type: 'free' | 'premium' | 'admin'; // role, assigned server-side only
+  emailVerified?: boolean;
 }
 
 export interface ExamConfig {
