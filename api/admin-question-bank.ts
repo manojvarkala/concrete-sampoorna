@@ -8,6 +8,7 @@ import sql from '../lib/db';
 import { authConfigured, authNotConfigured, requireUser, unauthorized } from '../lib/auth';
 import { validateQuestionCsv, questionKey } from '../modules/question-bank/csv';
 import { SYLLABUS, STANDARDS_MIX_TARGET } from '../data/syllabus';
+import { ensureSharedSubjectsColumn } from '../lib/questionBank';
 
 export const config = { runtime: 'edge' };
 
@@ -32,6 +33,7 @@ export async function GET(request: Request) {
   const admin = await requireUser(request, ['admin']);
   if (!admin) return unauthorized('Admin sign-in required');
   const params = new URL(request.url).searchParams;
+  try { await ensureSharedSubjectsColumn(); } catch { /* reported below */ }
   if (params.get('view') === 'list') {
     const subject = (params.get('subject') || '').trim();
     const status = (params.get('status') || 'non-approved').trim();
@@ -49,7 +51,7 @@ export async function GET(request: Request) {
       const totalRows = await sql.query(
         `SELECT COUNT(*)::int AS n FROM question_bank ${clause}`, args);
       const rows = await sql.query(
-        `SELECT id, external_id, subject, topic, difficulty, standards, question,
+        `SELECT id, external_id, subject, shared_subjects, topic, difficulty, standards, question,
                 options, correct_answer, explanation, reference, status,
                 created_at, updated_at
            FROM question_bank ${clause}
@@ -59,7 +61,7 @@ export async function GET(request: Request) {
       return Response.json({
         total: totalRows[0]?.n ?? 0, limit, offset,
         questions: rows.map((r: any) => ({
-          id: r.id, externalId: r.external_id, subject: r.subject, topic: r.topic,
+          id: r.id, externalId: r.external_id, subject: r.subject, sharedSubjects: r.shared_subjects || [], topic: r.topic,
           difficulty: r.difficulty, standards: r.standards, question: r.question,
           options: Array.isArray(r.options) ? r.options : [],
           correctAnswer: r.correct_answer, explanation: r.explanation,
@@ -82,8 +84,17 @@ export async function GET(request: Request) {
     // not servable, so including them would overstate each track's pool.
     const approvedStandardsCounts = counts.filter(
       (c: any) => c.status === 'approved');
+    const coverage = await sql`
+      SELECT s.subject,
+        COUNT(q.id) FILTER (WHERE q.subject = s.subject)::int AS primary_approved,
+        COUNT(q.id) FILTER (WHERE q.subject <> s.subject)::int AS shared_approved,
+        COUNT(q.id)::int AS total_approved
+      FROM unnest(${SYLLABUS.map((s) => s.subject)}::text[]) AS s(subject)
+      LEFT JOIN question_bank q ON q.status = 'approved'
+        AND (q.subject = s.subject OR s.subject = ANY(q.shared_subjects))
+      GROUP BY s.subject ORDER BY s.subject`;
     return Response.json({
-      counts,
+      counts, coverage,
       approvedStandardsCounts,
       targets: SYLLABUS.map((s) => ({ subject: s.subject, code: s.code, target: s.targetQuestions })),
       standardsMixTarget: STANDARDS_MIX_TARGET,
@@ -117,6 +128,7 @@ export async function POST(request: Request) {
   if (new TextEncoder().encode(csv).length > MAX_CSV_BYTES)
     return Response.json({ error: 'CSV too large (max 2 MB per upload). Split it into smaller batches.' }, { status: 413 });
 
+  try { await ensureSharedSubjectsColumn(); } catch { return Response.json({ error: 'Question bank table not available yet.' }, { status: 503 }); }
   const result = validateQuestionCsv(csv);
   if (result.totalDataRows > MAX_ROWS)
     return Response.json({ error: `Too many rows (${result.totalDataRows}); max ${MAX_ROWS} per upload.` }, { status: 413 });
@@ -178,15 +190,15 @@ export async function POST(request: Request) {
           question = ${row.question},
           options = ${options}::jsonb, correct_answer = ${row.correctAnswer},
           explanation = ${row.explanation || null}, reference = ${row.reference || null},
-          status = ${row.status}, metadata = ${metadata}::jsonb
+          status = ${row.status}, shared_subjects = ${row.sharedSubjects}::text[], metadata = ${metadata}::jsonb
         WHERE external_id = ${row.id}`;
       report.updated++;
     } else {
       await sql`
         INSERT INTO question_bank
-          (external_id, exam_id, subject, topic, difficulty, standards, question, options,
+          (external_id, exam_id, subject, shared_subjects, topic, difficulty, standards, question, options,
            correct_answer, explanation, reference, status, metadata)
-        VALUES (${row.id}, ${row.examId}, ${row.subject}, ${row.topic}, ${row.difficulty},
+        VALUES (${row.id}, ${row.examId}, ${row.subject}, ${row.sharedSubjects}::text[], ${row.topic}, ${row.difficulty},
           ${row.standards},
           ${row.question}, ${options}::jsonb, ${row.correctAnswer},
           ${row.explanation || null}, ${row.reference || null}, ${row.status}, ${metadata}::jsonb)`;

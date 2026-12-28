@@ -7,11 +7,11 @@ import { normalizeStandardsTrack, QuestionStandards } from '../../data/standards
 export const CSV_HEADER = [
   'id', 'exam_id', 'subject', 'topic', 'difficulty', 'standards', 'question',
   'option_a', 'option_b', 'option_c', 'option_d', 'correct_answer',
-  'explanation', 'reference', 'status',
+  'explanation', 'reference', 'status', 'shared_subjects',
 ] as const;
 // Pre-standards-track files (14 columns) still import: standards defaults
 // to 'both' with a warning, so existing Sheet exports are not broken.
-const LEGACY_OPTIONAL = ['standards'];
+const LEGACY_OPTIONAL = ['standards', 'shared_subjects']; // shared_subjects: optional, pipe-separated subject names
 
 export interface QuestionRow {
   line: number; // 1-based CSV line (header = 1)
@@ -21,6 +21,7 @@ export interface QuestionRow {
   question: string; options: string[]; correctAnswer: number;
   explanation: string; reference: string;
   status: 'draft' | 'review' | 'approved' | 'retired';
+  sharedSubjects: string[];
   questionKey: string; // normalized question text, for duplicate detection
 }
 
@@ -103,6 +104,13 @@ export function validateQuestionCsv(text: string): ValidationResult {
     const explanation = get(r, 'explanation');
     const reference = get(r, 'reference');
     const status = (get(r, 'status').toLowerCase() || 'draft');
+    const sharedSubjects: string[] = [];
+    for (const name of get(r, 'shared_subjects').split('|').map((x) => x.trim()).filter(Boolean)) {
+      const shared = syllabusSubject(name);
+      if (!shared) rowErrors.push(`shared_subjects: unknown subject "${name}".`);
+      else if (shared.subject === subject) warnings.push({ line, id, message: 'shared_subjects repeats the primary subject — ignored.' });
+      else if (!sharedSubjects.includes(shared.subject)) sharedSubjects.push(shared.subject);
+    }
 
     if (!syllabus) rowErrors.push(`Unknown subject "${subjectRaw}". Use one of: ${SYLLABUS.map((s) => s.subject).join(' | ')}`);
     if (syllabus && !examId) { examId = syllabus.examId; warnings.push({ line, id, message: 'exam_id was blank — filled from subject.' }); }
@@ -158,7 +166,7 @@ export function validateQuestionCsv(text: string): ValidationResult {
       difficulty: difficulty as QuestionRow['difficulty'],
       standards: standards ?? 'both',
       question, options, correctAnswer, explanation, reference,
-      status: status as QuestionRow['status'], questionKey: key,
+      status: status as QuestionRow['status'], sharedSubjects, questionKey: key,
     });
   });
 

@@ -2,6 +2,7 @@
 import sql from '../lib/db';
 import { ExamConfig } from '../types';
 import { authConfigured, authNotConfigured, requireUser, unauthorized } from '../lib/auth';
+import { ensureSharedSubjectsColumn } from '../lib/questionBank';
 
 export const config = { runtime: 'edge' };
 
@@ -9,9 +10,12 @@ export const config = { runtime: 'edge' };
 export async function GET() {
   try {
     // Select snake_case columns from the database
+    await ensureSharedSubjectsColumn().catch(() => undefined);
     const queryResult = await sql`
-        SELECT id, title, topic, duration, total_questions, passing_score
-        FROM exams WHERE is_active = TRUE ORDER BY title;
+        SELECT e.id, e.title, e.topic, e.duration, e.total_questions, e.passing_score,
+          (SELECT COUNT(*)::int FROM question_bank q WHERE q.status='approved'
+             AND (q.exam_id = e.id OR q.subject = e.title OR e.title = ANY(q.shared_subjects))) AS approved_questions
+        FROM exams e WHERE e.is_active = TRUE ORDER BY e.title;
     `;
 
     // Map snake_case from DB to camelCase for the frontend
@@ -21,7 +25,8 @@ export async function GET() {
         topic: row.topic,
         duration: row.duration,
         totalQuestions: row.total_questions,
-        passingScore: row.passing_score
+        passingScore: row.passing_score,
+        approvedQuestions: row.approved_questions ?? null
     }));
 
     return Response.json(exams, { status: 200 });

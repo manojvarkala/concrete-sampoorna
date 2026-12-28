@@ -21,6 +21,7 @@ import sql from '../lib/db';
 import { Question } from '../types';
 import { authConfigured, authNotConfigured, requireUser, unauthorized } from '../lib/auth';
 import { rateLimit, tooManyRequests } from '../lib/rateLimit';
+import { ensureSharedSubjectsColumn } from '../lib/questionBank';
 import {
   StandardsTrack, allowedQuestionStandards, effectiveStandardsTrack,
   normalizeStandardsTrack, suggestStandardsTrack,
@@ -97,13 +98,14 @@ export async function GET(request: Request) {
                 standards: normalizeStandardsTrack(r.standards) ?? 'both',
             };
         };
+        await ensureSharedSubjectsColumn();
         const rows = await sql`
             SELECT id, question, options, standards
             FROM question_bank
-            WHERE (exam_id = ${examId} OR subject = ${title})
+            WHERE (exam_id = ${examId} OR subject = ${title} OR ${title} = ANY(shared_subjects))
               AND status = 'approved'
               AND standards = ANY(${allowed})
-            ORDER BY RANDOM() LIMIT ${paperSize}`;
+            ORDER BY RANDOM() LIMIT 500`;
         // De-duplicate by question text (re-imports / legacy rows).
         const seen = new Set<string>();
         const bank = (rows.map(toQuestion).filter(Boolean) as Question[])
@@ -118,8 +120,10 @@ export async function GET(request: Request) {
                 { error: 'No approved questions are available for this exam and standards track yet. Please try another track or check back later.' },
                 { status: 404 });
         }
-        return Response.json(bank, {
-            headers: { 'X-Question-Source': 'question-bank' },
+        return Response.json(bank.slice(0, paperSize), {
+            headers: { 'X-Question-Source': 'question-bank',
+              'X-Configured-Questions': String(paperSize),
+              'X-Available-Questions': String(bank.length) },
         });
     } catch (error) {
         console.error(`Error fetching questions for examId ${examId}:`, error);

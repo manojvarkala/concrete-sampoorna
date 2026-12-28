@@ -26,6 +26,7 @@ const QuestionBankAdmin: React.FC = () => {
   const [serverReport, setServerReport] = useState<any>(null);
   const [busy, setBusy] = useState('');
   const [counts, setCounts] = useState<any[]>([]);
+  const [coverage, setCoverage] = useState<any[]>([]);
 
   const preview: ValidationResult | null = useMemo(
     () => (csvText.trim() ? validateQuestionCsv(csvText) : null), [csvText]);
@@ -34,7 +35,7 @@ const QuestionBankAdmin: React.FC = () => {
     try {
       const res = await fetch('/api/admin-question-bank');
       const data = await res.json().catch(() => ({}));
-      if (res.ok) setCounts(data.counts || []);
+      if (res.ok) { setCounts(data.counts || []); setCoverage(data.coverage || []); }
     } catch { /* DB not configured yet — syllabus/prompt still work */ }
   };
   useEffect(() => { loadCounts(); }, []);
@@ -129,7 +130,7 @@ const QuestionBankAdmin: React.FC = () => {
           <thead>
             <tr className="text-left text-gray-500 dark:text-gray-400">
               <th className="py-1 pr-4">Subject</th><th className="py-1 pr-4">Topics</th>
-              <th className="py-1 pr-4">In bank</th><th className="py-1 pr-4">Approved</th><th className="py-1 pr-4">Approved Indian / Intl / Both</th><th className="py-1">Target</th>
+              <th className="py-1 pr-4">In bank</th><th className="py-1 pr-4">Approved</th><th className="py-1 pr-4">Approved Indian / Intl / Both</th><th className="py-1 pr-4">Coverage primary+shared</th><th className="py-1">Target</th>
             </tr>
           </thead>
           <tbody className="text-gray-800 dark:text-gray-200">
@@ -140,6 +141,7 @@ const QuestionBankAdmin: React.FC = () => {
                 <td className="py-1 pr-4">{countFor(s.subject)}</td>
                 <td className="py-1 pr-4">{countFor(s.subject, 'approved')}</td>
                 <td className="py-1 pr-4">{countFor(s.subject, 'approved', 'indian')} / {countFor(s.subject, 'approved', 'international')} / {countFor(s.subject, 'approved', 'both')}</td>
+                <td className="py-1 pr-4">{(() => { const c = coverage.find((x) => x.subject === s.subject); return c ? `${c.primary_approved}+${c.shared_approved} = ${c.total_approved}` : '—'; })()}</td>
                 <td className="py-1">{s.targetQuestions}</td>
               </tr>
             ))}
@@ -236,7 +238,7 @@ const QuestionBankAdmin: React.FC = () => {
         <Upload className="w-5 h-5" /> 2. Bulk upload questions (CSV)
       </h3>
       <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-        Columns: <code className="text-xs">{CSV_HEADER.join(',')}</code>.{' '}
+        Columns: <code className="text-xs">{CSV_HEADER.join(',')}</code> (shared_subjects optional, pipe-separated other subjects this question may also serve).{' '}
         <button type="button" className="underline"
           onClick={() => download('question-bank-template.csv', CSV_HEADER.join(',') + '\n')}>
           Download blank template

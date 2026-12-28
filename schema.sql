@@ -58,12 +58,12 @@ CREATE TABLE IF NOT EXISTS user_attempts (
 INSERT INTO exams (id, title, topic, duration, total_questions, passing_score) VALUES
 ('c1000000-0000-4000-8000-000000000001','Mix Design','Concrete mix design: target mean strength, water-cement ratio, aggregate grading, admixtures, trial mixes and mix adjustments for ready-mix and precast.',30,20,70),
 ('c1000000-0000-4000-8000-000000000002','Concrete Testing','Concrete testing: slump/flow, cube and cylinder compressive strength, curing, sampling frequency, acceptance criteria and non-conforming results.',30,20,70),
-('c1000000-0000-4000-8000-000000000003','Ready-Mix QC','Ready-mix concrete quality control: batching plant calibration, moisture correction, transit mixer control, delivery tickets, site rejection and plant audits.',25,15,70),
+('c1000000-0000-4000-8000-000000000003','Ready-Mix QC','Ready-mix concrete quality control: batching plant calibration, moisture correction, transit mixer control, delivery tickets, site rejection and plant audits.',25,20,70),
 ('c1000000-0000-4000-8000-000000000004','Precast / Prestressed','Precast and prestressed concrete QA/QC: mould and reinforcement inspection, prestressing, steam curing, demoulding strength, handling, storage and repair of defects.',30,20,70),
 ('c1000000-0000-4000-8000-000000000005','Durability & Marine','Concrete durability and marine concrete: chloride and sulfate attack, cover, permeability, exposure classes, waterproofing and service-life design in Gulf/coastal conditions.',30,20,70),
-('c1000000-0000-4000-8000-000000000006','Materials','Concrete materials: cement types, aggregates, water, chemical and mineral admixtures (fly ash, GGBS, silica fume), material testing and acceptance.',25,15,65),
-('c1000000-0000-4000-8000-000000000007','ISO / NCR','ISO 9001 quality management for concrete operations: document control, calibration, internal audit, non-conformance reports (NCR), root-cause analysis and corrective action.',25,15,70),
-('c1000000-0000-4000-8000-000000000008','Site QC','Site quality control of concrete: pour planning, placing and compaction, curing on site, formwork checks, cube sampling at site and common site defects and prevention.',25,15,65)
+('c1000000-0000-4000-8000-000000000006','Materials','Concrete materials: cement types, aggregates, water, chemical and mineral admixtures (fly ash, GGBS, silica fume), material testing and acceptance.',25,20,65),
+('c1000000-0000-4000-8000-000000000007','ISO / NCR','ISO 9001 quality management for concrete operations: document control, calibration, internal audit, non-conformance reports (NCR), root-cause analysis and corrective action.',25,20,70),
+('c1000000-0000-4000-8000-000000000008','Site QC','Site quality control of concrete: pour planning, placing and compaction, curing on site, formwork checks, cube sampling at site and common site defects and prevention.',25,20,65)
 ON CONFLICT (id) DO NOTHING;
 
 -- =====================================================================
@@ -618,3 +618,8 @@ ALTER TABLE exam_results ADD COLUMN IF NOT EXISTS total_answered INT NOT NULL DE
 ALTER TABLE exam_results ADD COLUMN IF NOT EXISTS correct_count INT NOT NULL DEFAULT 0;
 ALTER TABLE exam_results ADD COLUMN IF NOT EXISTS time_taken_seconds INT;
 ALTER TABLE exams ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- 2026-12-28 shared questions + full practice papers (additive)
+ALTER TABLE question_bank ADD COLUMN IF NOT EXISTS shared_subjects TEXT[] NOT NULL DEFAULT '{}';
+CREATE INDEX IF NOT EXISTS question_bank_shared_subjects_idx ON question_bank USING GIN (shared_subjects);
+UPDATE exams SET total_questions = 20 WHERE total_questions < 20;

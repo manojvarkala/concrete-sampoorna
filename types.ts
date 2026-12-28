@@ -16,6 +16,7 @@ export interface ExamConfig {
   duration: number; // in minutes
   totalQuestions: number;
   passingScore: number; // percentage
+  approvedQuestions?: number | null; // primary + shared approved coverage
 }
 
 export interface Question {

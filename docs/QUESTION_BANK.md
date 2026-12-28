@@ -25,9 +25,9 @@ Goal: **150 approved questions per subject, 1,200 total**, no repetition.
   validation (`modules/question-bank/csv.ts`) — preview and import cannot
   disagree. Limits: 2 MB / 1,000 rows per upload. Imports are audit-logged.
 
-## CSV format (15 columns)
+## CSV format (16 columns, last optional)
 
-`id,exam_id,subject,topic,difficulty,standards,question,option_a,option_b,option_c,option_d,correct_answer,explanation,reference,status`
+`id,exam_id,subject,topic,difficulty,standards,question,option_a,option_b,option_c,option_d,correct_answer,explanation,reference,status,shared_subjects`
 
 Legacy 14-column files (no `standards`) still import, defaulting to `both`
 with a warning.
@@ -62,3 +62,8 @@ Results and certificates snapshot the track taken.
 40 questions/day (5 per subject, rotating topics) reaches 1,200 in ~30 days
 with every subject usable early for a pilot. Generate in batches of 25 per
 topic, check the duplicate report, import, then review/approve in batches.
+
+- `shared_subjects` (optional): pipe-separated other subjects this question
+  may also serve, e.g. `Site QC|Ready-Mix QC`. Serving = primary OR shared,
+  deduped. Papers serve the configured 20 when coverage allows; shortfalls
+  are reported (configured/available/served), never silent.

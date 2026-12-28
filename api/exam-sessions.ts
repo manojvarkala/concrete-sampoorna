@@ -19,6 +19,7 @@ import { authConfigured, authNotConfigured, requireUser, unauthorized, SessionUs
 import { isPremium } from '../lib/entitlements';
 import { rateLimit, rateLimitIp, tooManyRequests } from '../lib/rateLimit';
 import { shuffleArray } from '../lib/shuffleQuestions';
+import { ensureSharedSubjectsColumn } from '../lib/questionBank';
 import { FREE_PRACTICE_LIMIT, PAID_EXAM_LIMIT } from '../constants';
 import {
   StandardsTrack, allowedQuestionStandards, effectiveStandardsTrack,
@@ -65,6 +66,10 @@ async function startResponse(session: any, resumed: boolean) {
     startedAt: session.started_at,
     expiresAt: session.expires_at,
     resumed,
+    configuredQuestions: session.configured_questions ?? questions.length,
+    availableQuestions: session.available_questions ?? questions.length,
+    servedQuestions: questions.length,
+    shortfall: Math.max(0, Number(session.configured_questions ?? questions.length) - questions.length),
     questions,
   }, { status: resumed ? 200 : 201 });
 }
@@ -119,7 +124,7 @@ async function start(request: Request, user: SessionUser, body: any) {
   // Resume an active, unexpired session for the same exam/type instead
   // of consuming another attempt (page refresh, dropped connection).
   const active = await sql`
-    SELECT s.*, e.title AS exam_title, e.passing_score, e.duration AS duration_minutes
+    SELECT s.*, e.title AS exam_title, e.passing_score, e.duration AS duration_minutes, e.total_questions AS configured_questions
       FROM exam_sessions s JOIN exams e ON e.id = s.exam_id
      WHERE s.user_id = ${user.id} AND s.exam_id = ${examId}
        AND s.attempt_type = ${type} AND s.status = 'active'
@@ -138,11 +143,13 @@ async function start(request: Request, user: SessionUser, body: any) {
   const exam = exams[0];
   const paperSize = Math.max(1, Number(exam.total_questions) || 1);
   const allowed = allowedQuestionStandards(track);
+  await ensureSharedSubjectsColumn();
 
   const rows = await sql`
     SELECT id, question, options, correct_answer, standards
       FROM question_bank
-     WHERE (exam_id = ${examId} OR subject = ${exam.title})
+     WHERE (exam_id = ${examId} OR subject = ${exam.title}
+            OR ${exam.title} = ANY(shared_subjects))
        AND status = 'approved' AND standards = ANY(${allowed})
      ORDER BY RANDOM() LIMIT 500`;
   const seen = new Set<string>();
@@ -156,13 +163,15 @@ async function start(request: Request, user: SessionUser, body: any) {
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
-  }).slice(0, paperSize);
-  if (!bank.length)
+  });
+  const availableQuestions = bank.length;
+  const paperBank = bank.slice(0, paperSize);
+  if (!paperBank.length)
     return Response.json(
       { error: 'No approved questions are available for this exam and standards track yet. Please try another track or check back later.' },
       { status: 404 });
 
-  const paper = shuffleArray(bank);
+  const paper = shuffleArray(paperBank);
   const orders = optionOrders(paper.map((r: any) => Number(r.correct_answer)));
   const duration = Math.max(1, Number(exam.duration) || 30);
 
@@ -210,7 +219,8 @@ async function start(request: Request, user: SessionUser, body: any) {
   }
   return startResponse(
     { ...session, exam_title: exam.title, passing_score: exam.passing_score,
-      duration_minutes: duration }, false);
+      duration_minutes: duration, configured_questions: paperSize,
+      available_questions: availableQuestions }, false);
 }
 
 async function resultPayload(session: any) {

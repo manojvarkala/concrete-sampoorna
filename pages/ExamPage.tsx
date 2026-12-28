@@ -35,6 +35,7 @@ const ExamPage: React.FC = () => {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [paperInfo, setPaperInfo] = useState<{configured:number;available:number;served:number}|null>(null);
   const validType = type === 'practice' || type === 'paid';
   const paidBlockedForFree = type === 'paid' && user?.type === 'free';
   const attemptsUsed = examId && validType ? (attempts[`${examId}_${type}`] || 0) : 0;
@@ -79,6 +80,9 @@ const ExamPage: React.FC = () => {
       if (!paper.questions?.length)
         throw new Error('No approved questions are available for this standards track yet.');
       setSessionId(paper.sessionId);
+      setPaperInfo({ configured: paper.configuredQuestions ?? exam.totalQuestions,
+        available: paper.availableQuestions ?? paper.questions.length,
+        served: paper.servedQuestions ?? paper.questions.length });
       setQuestions(paper.questions);
       setAnswers(new Array(paper.questions.length).fill(null));
       // Starting consumes the attempt server-side (resume does not).
@@ -205,7 +209,7 @@ const ExamPage: React.FC = () => {
     <div className="max-w-2xl mx-auto bg-white dark:bg-gray-800 p-6 sm:p-8 rounded-2xl shadow-2xl">
       <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">{exam.title}</h1>
       <p className="text-sm text-gray-500 dark:text-gray-400 capitalize mt-1">
-        {type} Mode · up to {exam.totalQuestions} questions · {exam.duration} mins · {exam.passingScore}% to pass
+        {type} Mode · {exam.totalQuestions} questions{typeof exam.approvedQuestions === 'number' ? ` · ${exam.approvedQuestions} approved available` : ''} · {exam.duration} mins · {exam.passingScore}% to pass
       </p>
       <h2 className="mt-6 font-semibold text-gray-900 dark:text-white">Standards track</h2>
       <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
@@ -266,6 +270,12 @@ const ExamPage: React.FC = () => {
         <Timer durationInMinutes={exam.duration} onTimeUp={handleSubmit} />
       </div>
 
+{paperInfo && paperInfo.served < paperInfo.configured && (
+        <p className="mt-4 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 px-4 py-3 text-sm">
+          This exam is configured for {paperInfo.configured} questions, but only {paperInfo.available} approved
+          questions are available for your standards track right now, so this paper has {paperInfo.served}.
+          More questions are being added daily.
+        </p>)}
       <div className="my-6">
         <div className="flex justify-between text-sm text-gray-600 dark:text-gray-300 mb-2">
             <span>Question {currentQuestionIndex + 1} of {questions.length}</span>
