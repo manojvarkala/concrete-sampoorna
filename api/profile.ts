@@ -20,6 +20,7 @@ const TEXT_FIELDS: Record<string, [string, number]> = {
   jobTitle: ['job_title', 160],
   qualification: ['qualification', 200],
   linkedinUrl: ['linkedin_url', 500],
+  socialProfiles: ['social_profiles', 1000],
   avatarUrl: ['avatar_url', 500],
   locale: ['locale', 16],
   timezone: ['timezone', 64],
@@ -37,6 +38,8 @@ function toProfile(userId: string, row: any) {
     qualification: row?.qualification ?? null,
     yearsExperience: row?.years_experience ?? null,
     linkedinUrl: row?.linkedin_url ?? null,
+    socialProfiles: row?.social_profiles ?? null,
+    talentPoolOptIn: row?.talent_pool_opt_in ?? false,
     avatarUrl: row?.avatar_url ?? null,
     locale: row?.locale ?? 'en',
     timezone: row?.timezone ?? null,
@@ -100,6 +103,12 @@ export async function PUT(request: Request) {
     // residence/nationality suggestion was.
     values.standards_track = track;
     values.standards_track_confirmed = true;
+  }
+  if (body?.talentPoolOptIn !== undefined) {
+    if (typeof body.talentPoolOptIn !== 'boolean')
+      return Response.json({ error: 'talentPoolOptIn is invalid' }, { status: 400 });
+    values.talent_pool_opt_in = body.talentPoolOptIn;
+    values.talent_pool_opted_at = body.talentPoolOptIn ? new Date().toISOString() : null;
   }
   if (body?.marketingOptIn !== undefined) {
     if (typeof body.marketingOptIn !== 'boolean')

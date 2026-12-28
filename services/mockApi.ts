@@ -34,8 +34,10 @@ export const mockApi = {
   login: (email: string, password: string) =>
     authPost({ action: 'login', email, password }),
 
-  register: (name: string, email: string, password: string) =>
-    authPost({ action: 'register', name, email, password }),
+  register: (name: string, email: string, password: string,
+             profile?: { phone?: string; linkedinUrl?: string;
+                         socialProfiles?: string; talentPoolOptIn?: boolean }) =>
+    authPost({ action: 'register', name, email, password, ...(profile || {}) }),
 
   // First-run only: creates the admin account with the server setup code.
   bootstrapAdmin: (name: string, email: string, password: string, setupCode: string) =>

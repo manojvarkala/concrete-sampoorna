@@ -63,6 +63,8 @@ const ProfilePage: React.FC = () => {
             ? null
             : Number(profile.yearsExperience),
         linkedinUrl: profile.linkedinUrl || null,
+        socialProfiles: profile.socialProfiles || null,
+        talentPoolOptIn: profile.talentPoolOptIn ?? false,
         nationality: profile.nationality || null,
         standardsTrack: profile.standardsTrack,
       });
@@ -142,8 +144,20 @@ const ProfilePage: React.FC = () => {
               {field('Job title', 'jobTitle')}
               {field('Qualification', 'qualification')}
               {field('Years of experience', 'yearsExperience', 'number')}
-              {field('LinkedIn URL', 'linkedinUrl', 'url')}
+              {field('LinkedIn URL (optional)', 'linkedinUrl', 'url')}
+              {field('Other social profiles (optional)', 'socialProfiles')}
             </div>
+            <label className="mt-4 flex items-start gap-3 text-sm text-gray-700 dark:text-gray-300">
+              <input type="checkbox" className="mt-0.5"
+                checked={profile.talentPoolOptIn ?? false}
+                onChange={(e) => setProfile((p) => p ? { ...p, talentPoolOptIn: e.target.checked } : p)} />
+              <span>
+                <strong>Talent pool (optional, separate consent):</strong> include my profile
+                in the Concrete Sampoorna talent pool and contact me about relevant job
+                opportunities. My profile/CV will not be shared with any employer without my
+                specific consent. I can untick this at any time to withdraw.
+              </span>
+            </label>
             {(() => {
               const suggestion = suggestStandardsTrack({
                 residenceCountry: profile.country, nationality: profile.nationality,

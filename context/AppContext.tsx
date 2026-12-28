@@ -69,7 +69,9 @@ const AppReducer = (state: AppState, action: Action): AppState => {
 interface AppContextType extends AppState {
   dispatch: React.Dispatch<Action>;
   login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string) => Promise<void>;
+  register: (name: string, email: string, password: string,
+             profile?: { phone?: string; linkedinUrl?: string;
+                         socialProfiles?: string; talentPoolOptIn?: boolean }) => Promise<void>;
   bootstrapAdmin: (name: string, email: string, password: string, setupCode: string) => Promise<void>;
   logout: () => Promise<void>;
   updateExam: (config: ExamConfig) => Promise<void>;
@@ -110,8 +112,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     dispatch({ type: 'SET_ATTEMPTS', payload: await mockApi.fetchUserAttempts() });
   };
   const login = async (email: string, password: string) => afterAuth(await mockApi.login(email, password));
-  const register = async (name: string, email: string, password: string) =>
-    afterAuth(await mockApi.register(name, email, password));
+  const register = async (name: string, email: string, password: string,
+                          profile?: { phone?: string; linkedinUrl?: string;
+                                      socialProfiles?: string; talentPoolOptIn?: boolean }) =>
+    afterAuth(await mockApi.register(name, email, password, profile));
   const bootstrapAdmin = async (name: string, email: string, password: string, setupCode: string) =>
     afterAuth(await mockApi.bootstrapAdmin(name, email, password, setupCode));
 

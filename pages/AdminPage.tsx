@@ -3,6 +3,7 @@ import { useAppContext } from '../context/AppContext';
 import { ExamConfig } from '../types';
 import { Save, Settings, Users } from 'lucide-react';
 import QuestionBankAdmin from '../components/admin/QuestionBankAdmin';
+import QuestionReviewAdmin from '../components/admin/QuestionReviewAdmin';
 
 const AdminPage: React.FC = () => {
   const { exams, updateExam } = useAppContext();
@@ -165,6 +166,7 @@ const AdminPage: React.FC = () => {
       </div>
 
       <QuestionBankAdmin />
+      <QuestionReviewAdmin />
     </div>
   );
 };

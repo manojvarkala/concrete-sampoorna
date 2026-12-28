@@ -19,11 +19,60 @@ async function questionHash(key: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** GET: bank counts per subject/status vs the 150-per-subject target. */
+const REVIEW_STATUSES = ['draft', 'review', 'approved', 'retired'];
+
+/**
+ * GET (default): bank counts per subject/status vs the 150-per-subject target.
+ * GET ?view=list&subject=Mix%20Design&status=non-approved&limit=200&offset=0
+ *   -> question rows for admin review (status may be a real status,
+ *      'non-approved' = draft+review, or 'all').
+ */
 export async function GET(request: Request) {
   if (!authConfigured()) return authNotConfigured();
   const admin = await requireUser(request, ['admin']);
   if (!admin) return unauthorized('Admin sign-in required');
+  const params = new URL(request.url).searchParams;
+  if (params.get('view') === 'list') {
+    const subject = (params.get('subject') || '').trim();
+    const status = (params.get('status') || 'non-approved').trim();
+    if (status !== 'all' && status !== 'non-approved' && !REVIEW_STATUSES.includes(status))
+      return Response.json({ error: 'Invalid status filter' }, { status: 400 });
+    const limit = Math.min(500, Math.max(1, Number(params.get('limit')) || 200));
+    const offset = Math.max(0, Number(params.get('offset')) || 0);
+    const where: string[] = [];
+    const args: unknown[] = [];
+    if (subject) { args.push(subject); where.push(`subject = $${args.length}`); }
+    if (status === 'non-approved') where.push(`status IN ('draft','review')`);
+    else if (status !== 'all') { args.push(status); where.push(`status = $${args.length}`); }
+    const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    try {
+      const totalRows = await (sql as any).query(
+        `SELECT COUNT(*)::int AS n FROM question_bank ${clause}`, args);
+      const rows = await (sql as any).query(
+        `SELECT id, external_id, subject, topic, difficulty, standards, question,
+                options, correct_answer, explanation, reference, status,
+                created_at, updated_at
+           FROM question_bank ${clause}
+          ORDER BY subject, external_id NULLS LAST, created_at
+          LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
+        [...args, limit, offset]);
+      return Response.json({
+        total: totalRows[0]?.n ?? 0, limit, offset,
+        questions: rows.map((r: any) => ({
+          id: r.id, externalId: r.external_id, subject: r.subject, topic: r.topic,
+          difficulty: r.difficulty, standards: r.standards, question: r.question,
+          options: Array.isArray(r.options) ? r.options : [],
+          correctAnswer: r.correct_answer, explanation: r.explanation,
+          reference: r.reference, status: r.status,
+          createdAt: r.created_at, updatedAt: r.updated_at,
+        })),
+      });
+    } catch {
+      return Response.json(
+        { error: 'Question bank table not available yet — run the updated schema.sql in Neon first.' },
+        { status: 503 });
+    }
+  }
   try {
     const counts = await sql`
       SELECT subject, status, standards, COUNT(*)::int AS n
@@ -151,4 +200,63 @@ export async function POST(request: Request) {
   } catch { /* audit_log may not exist pre-schema */ }
 
   return Response.json(report);
+}
+
+/**
+ * PUT — admin question review status changes only (never edits content,
+ * never overwrites rows):
+ *   { action: 'set-status', ids: [external_id or uuid, ...],
+ *     status: 'approved' | 'draft' }
+ *   { action: 'approve-all-non-approved', subject: 'Mix Design' }
+ *     approves every draft/review row in that subject (retired rows are
+ *     left alone). This is how pre-existing rows (e.g. CS-MD-0006..0050)
+ *     are activated safely in place.
+ */
+export async function PUT(request: Request) {
+  if (!authConfigured()) return authNotConfigured();
+  const admin = await requireUser(request, ['admin']);
+  if (!admin) return unauthorized('Admin sign-in required');
+  let body: any;
+  try { body = await request.json(); } catch {
+    return Response.json({ error: 'Invalid request' }, { status: 400 });
+  }
+  try {
+    let updated: any[] = [];
+    if (body?.action === 'approve-all-non-approved') {
+      const subject = typeof body.subject === 'string' ? body.subject.trim() : '';
+      if (!subject) return Response.json({ error: 'subject is required' }, { status: 400 });
+      updated = await sql`
+        UPDATE question_bank SET status = 'approved'
+         WHERE subject = ${subject} AND status IN ('draft', 'review')
+        RETURNING external_id, status`;
+    } else if (body?.action === 'set-status') {
+      const status = body.status === 'approved' ? 'approved'
+        : body.status === 'draft' ? 'draft' : null;
+      const ids = Array.isArray(body.ids)
+        ? body.ids.filter((x: any) => typeof x === 'string' && x.trim()).slice(0, 500)
+        : [];
+      if (!status || ids.length === 0)
+        return Response.json({ error: 'ids and status (approved|draft) are required' }, { status: 400 });
+      updated = await (sql as any).query(
+        `UPDATE question_bank SET status = $1
+          WHERE external_id = ANY($2::text[]) OR id::text = ANY($2::text[])
+          RETURNING external_id, status`,
+        [status, ids]);
+    } else {
+      return Response.json({ error: 'Unknown action' }, { status: 400 });
+    }
+    try {
+      await sql`
+        INSERT INTO audit_log (actor_user_id, action, entity, detail)
+        VALUES (${admin.id}, 'question_bank_review', 'question_bank',
+          ${JSON.stringify({ action: body.action, subject: body.subject || null,
+            updated: updated.length,
+            ids: updated.map((r: any) => r.external_id).filter(Boolean).slice(0, 100) })}::jsonb)`;
+    } catch { /* audit_log may not exist pre-schema */ }
+    return Response.json({ updated: updated.length, rows: updated });
+  } catch {
+    return Response.json(
+      { error: 'Could not update question status — run the updated schema.sql in Neon first.' },
+      { status: 503 });
+  }
 }

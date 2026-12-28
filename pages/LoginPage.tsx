@@ -23,6 +23,10 @@ const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [setupCode, setSetupCode] = useState('');
+  const [phone, setPhone] = useState('');
+  const [linkedinUrl, setLinkedinUrl] = useState('');
+  const [socialProfiles, setSocialProfiles] = useState('');
+  const [talentPoolOptIn, setTalentPoolOptIn] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -43,7 +47,12 @@ const LoginPage: React.FC = () => {
     setBusy(true);
     try {
       if (mode === 'setup') await bootstrapAdmin(name, email, password, setupCode);
-      else if (mode === 'register') await register(name, email, password);
+      else if (mode === 'register') await register(name, email, password, {
+        phone: phone.trim() || undefined,
+        linkedinUrl: linkedinUrl.trim() || undefined,
+        socialProfiles: socialProfiles.trim() || undefined,
+        talentPoolOptIn,
+      });
       else await login(email, password);
       navigate('/dashboard');
     } catch (err: any) {
@@ -118,6 +127,33 @@ const LoginPage: React.FC = () => {
                   />
                   {mode !== 'login' && <p className="mt-1 text-xs text-gray-500">At least 10 characters.</p>}
                 </div>
+                {mode === 'register' && (
+                  <>
+                    <div>
+                      <label htmlFor="phone" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Mobile number (optional)</label>
+                      <input id="phone" type="tel" className={inputCls} value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
+                    </div>
+                    <div>
+                      <label htmlFor="linkedinUrl" className="block text-sm font-medium text-gray-700 dark:text-gray-300">LinkedIn profile (optional)</label>
+                      <input id="linkedinUrl" type="url" className={inputCls} value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} placeholder="https://www.linkedin.com/in/…" />
+                    </div>
+                    <div>
+                      <label htmlFor="socialProfiles" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Other social profiles (optional)</label>
+                      <input id="socialProfiles" className={inputCls} value={socialProfiles} onChange={(e) => setSocialProfiles(e.target.value)} placeholder="Facebook / Instagram / X profile links" />
+                    </div>
+                    <label className="flex items-start gap-3 text-sm text-gray-700 dark:text-gray-300">
+                      <input type="checkbox" className="mt-0.5" checked={talentPoolOptIn}
+                        onChange={(e) => setTalentPoolOptIn(e.target.checked)} />
+                      <span>
+                        <strong>Talent pool (optional, separate consent):</strong> include my
+                        profile in the Concrete Sampoorna talent pool and contact me about
+                        relevant job opportunities. My profile/CV will not be shared with any
+                        employer without my specific consent. Leaving this unticked does not
+                        affect my exams or training in any way.
+                      </span>
+                    </label>
+                  </>
+                )}
                 {mode === 'setup' && (
                   <div>
                     <label htmlFor="setupCode" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Admin setup code</label>

@@ -115,6 +115,16 @@ export async function POST(request: Request) {
         );
       }
 
+      // Optional registration profile fields (never required to register):
+      // mobile, LinkedIn, other social profiles, separate talent-pool opt-in.
+      const optText = (v: unknown, max: number) =>
+        typeof v === 'string' && v.trim() && v.trim().length <= max ? v.trim() : null;
+      const profileInput = {
+        phone: optText(body.phone, 32),
+        linkedinUrl: optText(body.linkedinUrl, 500),
+        socialProfiles: optText(body.socialProfiles, 1000),
+        talentPoolOptIn: body.talentPoolOptIn === true,
+      };
       const passwordHash = await hashPassword(password);
       const isBootstrap = action === 'bootstrap';
       try {
@@ -122,6 +132,17 @@ export async function POST(request: Request) {
           INSERT INTO users (email, name, password_hash, role, bootstrap_admin)
           VALUES (${email}, ${name.trim()}, ${passwordHash}, ${isBootstrap ? 'admin' : 'free'}, ${isBootstrap})
           RETURNING id, email, name, role, token_version`;
+        if (!isBootstrap) {
+          // Additive profile row; requires the 2026-12-28 migration columns.
+          await sql`
+            INSERT INTO user_profiles
+              (user_id, phone, linkedin_url, social_profiles,
+               talent_pool_opt_in, talent_pool_opted_at)
+            VALUES (${rows[0].id}, ${profileInput.phone}, ${profileInput.linkedinUrl},
+              ${profileInput.socialProfiles}, ${profileInput.talentPoolOptIn},
+              ${profileInput.talentPoolOptIn ? new Date().toISOString() : null})
+            ON CONFLICT (user_id) DO NOTHING`;
+        }
         return signedInResponse(rows[0], 201);
       } catch (error: any) {
         // Unique email, or the single-bootstrap-admin index (concurrent setup).

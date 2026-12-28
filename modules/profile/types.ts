@@ -12,6 +12,10 @@ export interface UserProfile {
   qualification: string | null;
   yearsExperience: number | null;
   linkedinUrl: string | null;
+  /** Other social profile links (optional, free text / one per line). */
+  socialProfiles: string | null;
+  /** Separate talent-pool opt-in; never bundled with registration. */
+  talentPoolOptIn: boolean;
   avatarUrl: string | null;
   locale: string;
   timezone: string | null;

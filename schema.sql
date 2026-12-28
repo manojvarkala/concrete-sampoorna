@@ -486,7 +486,7 @@ INSERT INTO trainers (slug, name, title, role, qualifications, bio,
     is_founder, is_active, sort_order)
 VALUES ('manoj-balakrishnan', 'Manoj Balakrishnan',
     'Founder, Concrete Sampoorna', 'QA/QC Manager | Concrete Technologist',
-    'M.Phil., M.Sc. Marine Geology (University of Kerala)',
+    'M.Sc. Marine Geology — CUSAT (Cochin University of Science and Technology); M.Phil. Marine Geology — Mangalore University',
     '20+ years in concrete QA/QC — ready-mix, precast, marine and cement.',
     '["Mix Design","Concrete Testing","Ready-Mix QC","Precast / Prestressed","Durability & Marine","Materials","ISO / NCR","Site QC"]'::jsonb,
     '["indian","international","both"]'::jsonb,
@@ -510,3 +510,22 @@ ALTER TABLE lessons ADD COLUMN IF NOT EXISTS standards_track VARCHAR(20)
     CHECK (standards_track IN ('indian','international','both'));
 ALTER TABLE courses ADD COLUMN IF NOT EXISTS subject VARCHAR(120);
 ALTER TABLE courses ADD COLUMN IF NOT EXISTS exam_id UUID REFERENCES exams(id) ON DELETE SET NULL;
+
+-- =====================================================================
+-- Additive batch 2026-12-28: social profiles + talent pool + trainer
+-- qualification correction. Safe to re-run. Run in Neon BEFORE deploying
+-- the matching code (registration/profile writes use the new columns).
+-- No CV/job-board tables yet — those attach later as separate modules.
+-- =====================================================================
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS social_profiles TEXT;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS talent_pool_opt_in
+    BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS talent_pool_opted_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS user_profiles_talent_pool_idx
+    ON user_profiles (talent_pool_opt_in) WHERE talent_pool_opt_in;
+
+-- Correct the founder trainer qualification on existing DBs (seed above
+-- already carries the corrected text for fresh installs).
+UPDATE trainers
+   SET qualifications = 'M.Sc. Marine Geology — CUSAT (Cochin University of Science and Technology); M.Phil. Marine Geology — Mangalore University'
+ WHERE slug = 'manoj-balakrishnan';
