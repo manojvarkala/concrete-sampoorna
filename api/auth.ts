@@ -22,8 +22,10 @@ import {
   validName,
   validPassword,
   verifyPassword,
+  sameOrigin,
   SessionUser,
 } from '../lib/auth';
+import { rateLimit, rateLimitIp, tooManyRequests } from '../lib/rateLimit';
 
 export const config = { runtime: 'edge' };
 
@@ -65,6 +67,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) return Response.json({ error: 'Invalid origin' }, { status: 403 });
   if (!authConfigured()) return authNotConfigured();
   let body: any;
   try {
@@ -88,12 +91,17 @@ export async function POST(request: Request) {
     }
 
     if (action === 'bootstrap' || action === 'register') {
+      const ipLimit = action === 'bootstrap' ? 5 : 5;
+      const rlIp = await rateLimitIp(request, `auth_${action}`, ipLimit, 3600);
+      if (!rlIp.allowed) return tooManyRequests(rlIp.retryAfterSeconds);
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
       const { name, password } = body;
       if (!validName(name)) return Response.json({ error: 'Enter your full name' }, { status: 400 });
       if (!validEmail(email)) return Response.json({ error: 'Enter a valid email address' }, { status: 400 });
       if (!validPassword(password))
         return Response.json({ error: 'Password must be at least 10 characters' }, { status: 400 });
+      const rlEmail = await rateLimit(`auth_${action}`, `email:${email}`, 3, 3600);
+      if (!rlEmail.allowed) return tooManyRequests(rlEmail.retryAfterSeconds);
 
       const adminExists = await hasAdmin();
 
@@ -128,21 +136,30 @@ export async function POST(request: Request) {
       const passwordHash = await hashPassword(password);
       const isBootstrap = action === 'bootstrap';
       try {
+        // Atomic: user + profile row in ONE statement (data-modifying
+        // CTE), so a profile failure can never leave an orphan account
+        // that cannot re-register. The bootstrap admin gets a profile
+        // row too (empty fields), like every other account.
         const rows = await sql`
-          INSERT INTO users (email, name, password_hash, role, bootstrap_admin)
-          VALUES (${email}, ${name.trim()}, ${passwordHash}, ${isBootstrap ? 'admin' : 'free'}, ${isBootstrap})
-          RETURNING id, email, name, role, token_version`;
-        if (!isBootstrap) {
-          // Additive profile row; requires the 2026-12-28 migration columns.
-          await sql`
+          WITH new_user AS (
+            INSERT INTO users (email, name, password_hash, role, bootstrap_admin)
+            VALUES (${email}, ${name.trim()}, ${passwordHash}, ${isBootstrap ? 'admin' : 'free'}, ${isBootstrap})
+            RETURNING id, email, name, role, token_version
+          ), new_profile AS (
             INSERT INTO user_profiles
               (user_id, phone, linkedin_url, social_profiles,
                talent_pool_opt_in, talent_pool_opted_at)
-            VALUES (${rows[0].id}, ${profileInput.phone}, ${profileInput.linkedinUrl},
-              ${profileInput.socialProfiles}, ${profileInput.talentPoolOptIn},
-              ${profileInput.talentPoolOptIn ? new Date().toISOString() : null})
-            ON CONFLICT (user_id) DO NOTHING`;
-        }
+            SELECT id, ${isBootstrap ? null : profileInput.phone}::text,
+              ${isBootstrap ? null : profileInput.linkedinUrl}::text,
+              ${isBootstrap ? null : profileInput.socialProfiles}::text,
+              ${!isBootstrap && profileInput.talentPoolOptIn}::boolean,
+              ${!isBootstrap && profileInput.talentPoolOptIn ? new Date().toISOString() : null}::timestamptz
+            FROM new_user
+            ON CONFLICT (user_id) DO NOTHING
+            RETURNING user_id
+          )
+          SELECT u.id, u.email, u.name, u.role, u.token_version
+          FROM new_user u LEFT JOIN new_profile p ON p.user_id = u.id`;
         return signedInResponse(rows[0], 201);
       } catch (error: any) {
         // Unique email, or the single-bootstrap-admin index (concurrent setup).
@@ -156,10 +173,14 @@ export async function POST(request: Request) {
     }
 
     if (action === 'login') {
+      const rlIp = await rateLimitIp(request, 'auth_login', 20, 900);
+      if (!rlIp.allowed) return tooManyRequests(rlIp.retryAfterSeconds);
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
       const { password } = body;
       if (!validEmail(email) || typeof password !== 'string' || !password)
         return Response.json({ error: 'Invalid email or password' }, { status: 401 });
+      const rlEmail = await rateLimit('auth_login', `email:${email}`, 10, 900);
+      if (!rlEmail.allowed) return tooManyRequests(rlEmail.retryAfterSeconds);
 
       const rows = await sql`
         SELECT id, email, name, role, password_hash, disabled, token_version,
@@ -176,12 +197,19 @@ export async function POST(request: Request) {
       const ok = await verifyPassword(password, row?.password_hash || DUMMY_HASH);
       if (!row || !ok || row.disabled) {
         if (row && !row.disabled) {
+          // An expired lock resets the counter: one failure after the
+          // lock lapses must not instantly re-lock (victim-lockout DoS).
+          const lockExpired = row.locked_until &&
+            new Date(row.locked_until).getTime() <= Date.now();
           await sql`
             UPDATE users SET
-              failed_logins = failed_logins + 1,
-              locked_until = CASE WHEN failed_logins + 1 >= ${MAX_FAILED_LOGINS}
-                                  THEN NOW() + (${LOCK_MINUTES} * INTERVAL '1 minute')
-                                  ELSE locked_until END
+              failed_logins = CASE WHEN ${lockExpired} THEN 1
+                                   ELSE failed_logins + 1 END,
+              locked_until = CASE
+                WHEN ${lockExpired} THEN NULL
+                WHEN failed_logins + 1 >= ${MAX_FAILED_LOGINS}
+                  THEN NOW() + (${LOCK_MINUTES} * INTERVAL '1 minute')
+                ELSE locked_until END
             WHERE id = ${row.id}`;
         }
         return Response.json({ error: 'Invalid email or password' }, { status: 401 });

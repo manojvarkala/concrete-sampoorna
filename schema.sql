@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS user_attempts (
 );
 
 -- Seed the 'exams' table with the 8 Concrete QA/QC subjects.
--- Fixed UUIDs match data/concreteSubjects.ts; re-running updates in place.
+-- Fixed UUIDs match data/concreteSubjects.ts. ON CONFLICT DO NOTHING:
+-- re-running this file must never overwrite admin edits to an exam.
 INSERT INTO exams (id, title, topic, duration, total_questions, passing_score) VALUES
 ('c1000000-0000-4000-8000-000000000001','Mix Design','Concrete mix design: target mean strength, water-cement ratio, aggregate grading, admixtures, trial mixes and mix adjustments for ready-mix and precast.',30,20,70),
 ('c1000000-0000-4000-8000-000000000002','Concrete Testing','Concrete testing: slump/flow, cube and cylinder compressive strength, curing, sampling frequency, acceptance criteria and non-conforming results.',30,20,70),
@@ -63,9 +64,7 @@ INSERT INTO exams (id, title, topic, duration, total_questions, passing_score) V
 ('c1000000-0000-4000-8000-000000000006','Materials','Concrete materials: cement types, aggregates, water, chemical and mineral admixtures (fly ash, GGBS, silica fume), material testing and acceptance.',25,15,65),
 ('c1000000-0000-4000-8000-000000000007','ISO / NCR','ISO 9001 quality management for concrete operations: document control, calibration, internal audit, non-conformance reports (NCR), root-cause analysis and corrective action.',25,15,70),
 ('c1000000-0000-4000-8000-000000000008','Site QC','Site quality control of concrete: pour planning, placing and compaction, curing on site, formwork checks, cube sampling at site and common site defects and prevention.',25,15,65)
-ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, topic=EXCLUDED.topic,
-  duration=EXCLUDED.duration, total_questions=EXCLUDED.total_questions,
-  passing_score=EXCLUDED.passing_score;
+ON CONFLICT (id) DO NOTHING;
 
 -- =====================================================================
 -- FUTURE-PROOF MODULES (additive only — safe to re-run, nothing dropped)
@@ -529,3 +528,54 @@ CREATE INDEX IF NOT EXISTS user_profiles_talent_pool_idx
 UPDATE trainers
    SET qualifications = 'M.Sc. Marine Geology — CUSAT (Cochin University of Science and Technology); M.Phil. Marine Geology — Mangalore University'
  WHERE slug = 'manoj-balakrishnan';
+
+-- =====================================================================
+-- Server-side grading + rate limiting (additive, 2026-12-28).
+-- Run BEFORE deploying the matching code (docs/MIGRATION-2026-12-28-server-grading.md).
+-- Exam papers no longer carry correct answers to the browser: a session
+-- stores the question IDs + shuffled option order, submission is graded
+-- against question_bank server-side, and certificates require a
+-- server-graded paid result. Legacy client-graded results keep
+-- grading_source='legacy-client' and can never earn a certificate.
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS exam_sessions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    exam_id UUID NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+    attempt_type VARCHAR(20) NOT NULL CHECK (attempt_type IN ('practice','paid')),
+    standards_track VARCHAR(20) NOT NULL DEFAULT 'both'
+        CHECK (standards_track IN ('indian','international','both')),
+    status VARCHAR(20) NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active','submitted','expired')),
+    result_id UUID REFERENCES exam_results(id) ON DELETE SET NULL,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    submitted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS exam_sessions_user_idx
+    ON exam_sessions (user_id, exam_id, attempt_type, status);
+CREATE TABLE IF NOT EXISTS exam_session_questions (
+    session_id UUID NOT NULL REFERENCES exam_sessions(id) ON DELETE CASCADE,
+    position INT NOT NULL,
+    question_id TEXT NOT NULL REFERENCES question_bank(id) ON DELETE CASCADE,
+    option_order JSONB NOT NULL, -- displayed slot -> original option index
+    PRIMARY KEY (session_id, position),
+    UNIQUE (session_id, question_id)
+);
+ALTER TABLE exam_results ADD COLUMN IF NOT EXISTS session_id UUID
+    REFERENCES exam_sessions(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS exam_results_session_unique
+    ON exam_results (session_id) WHERE session_id IS NOT NULL;
+ALTER TABLE exam_results ADD COLUMN IF NOT EXISTS grading_source VARCHAR(20)
+    NOT NULL DEFAULT 'legacy-client'
+    CHECK (grading_source IN ('server','legacy-client'));
+
+-- Fixed-window rate-limit buckets (hashed keys only, no raw IP/email).
+CREATE TABLE IF NOT EXISTS rate_limit_buckets (
+    bucket_key VARCHAR(64) NOT NULL,
+    window_start TIMESTAMPTZ NOT NULL,
+    hit_count INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (bucket_key, window_start)
+);
+CREATE INDEX IF NOT EXISTS rate_limit_buckets_window_idx
+    ON rate_limit_buckets (window_start);

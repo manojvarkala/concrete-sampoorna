@@ -129,7 +129,7 @@ const QuestionBankAdmin: React.FC = () => {
           <thead>
             <tr className="text-left text-gray-500 dark:text-gray-400">
               <th className="py-1 pr-4">Subject</th><th className="py-1 pr-4">Topics</th>
-              <th className="py-1 pr-4">In bank</th><th className="py-1 pr-4">Approved</th><th className="py-1 pr-4">Indian / Intl / Both</th><th className="py-1">Target</th>
+              <th className="py-1 pr-4">In bank</th><th className="py-1 pr-4">Approved</th><th className="py-1 pr-4">Approved Indian / Intl / Both</th><th className="py-1">Target</th>
             </tr>
           </thead>
           <tbody className="text-gray-800 dark:text-gray-200">
@@ -139,7 +139,7 @@ const QuestionBankAdmin: React.FC = () => {
                 <td className="py-1 pr-4">{s.topics.length}</td>
                 <td className="py-1 pr-4">{countFor(s.subject)}</td>
                 <td className="py-1 pr-4">{countFor(s.subject, 'approved')}</td>
-                <td className="py-1 pr-4">{countFor(s.subject, undefined, 'indian')} / {countFor(s.subject, undefined, 'international')} / {countFor(s.subject, undefined, 'both')}</td>
+                <td className="py-1 pr-4">{countFor(s.subject, 'approved', 'indian')} / {countFor(s.subject, 'approved', 'international')} / {countFor(s.subject, 'approved', 'both')}</td>
                 <td className="py-1">{s.targetQuestions}</td>
               </tr>
             ))}

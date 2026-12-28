@@ -33,5 +33,13 @@ export interface CertificateVerification {
   expiresAt: string | null;
 }
 
+/**
+ * Single grade scale for the certificate record AND the printed PDF
+ * (components/certificate/Certificate.tsx reuses this): Distinction
+ * 90+, Merit 75+, Pass 60+, otherwise Completed.
+ */
 export const gradeForScore = (score: number): string =>
-  score >= 90 ? 'Distinction' : score >= 80 ? 'Merit' : 'Pass';
+  score >= 90 ? 'Distinction'
+    : score >= 75 ? 'Merit'
+    : score >= 60 ? 'Pass'
+    : 'Completed';

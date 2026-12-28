@@ -85,6 +85,11 @@ export async function PUT(request: Request) {
     const v = body[key];
     if (v !== null && (typeof v !== 'string' || v.length > max))
       return Response.json({ error: `${key} is invalid` }, { status: 400 });
+    if ((key === 'linkedinUrl' || key === 'avatarUrl') && typeof v === 'string' && v.trim()) {
+      let ok = false;
+      try { ok = new URL(v.trim()).protocol === 'https:'; } catch { ok = false; }
+      if (!ok) return Response.json({ error: `${key} must be an https URL` }, { status: 400 });
+    }
     values[column] = key === 'country' || key === 'nationality'
       ? normalizeCountry(v)
       : typeof v === 'string' ? v.trim() || null : null;
@@ -121,7 +126,7 @@ export async function PUT(request: Request) {
               ON CONFLICT (user_id) DO NOTHING`;
     for (const [column, value] of Object.entries(values)) {
       // Column names come from the fixed TEXT_FIELDS map above, never raw input.
-      await (sql as any).query(
+      await sql.query(
         `UPDATE user_profiles SET ${column} = $1 WHERE user_id = $2`,
         [value, user.id],
       );

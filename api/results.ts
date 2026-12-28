@@ -1,17 +1,12 @@
 // MODULE: exam-history — /api/results
 // GET: own completed-exam history (newest first).
-// POST: record a completed attempt. NOTE: score is still client-reported
-// (grading is client-side today) — server-side grading must replace this
-// before paid certification launch (docs/ARCHITECTURE.md). The
-// user_attempts counter/limits flow is unchanged and separate.
+// POST: retired — client-reported scores are rejected (410). Results
+// are written only by server-side grading in api/exam-sessions.
 import sql from '../lib/db';
 import { authConfigured, authNotConfigured, requireUser, unauthorized } from '../lib/auth';
 import { normalizeStandardsTrack } from '../data/standards';
 
 export const config = { runtime: 'edge' };
-
-const isInt = (v: unknown, min: number, max: number) =>
-  Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
 function toRecord(row: any) {
   return {
@@ -28,6 +23,8 @@ function toRecord(row: any) {
     passed: row.passed,
     durationSeconds: row.duration_seconds ?? null,
     questionSource: row.question_source,
+    gradingSource: row.grading_source ?? 'legacy-client',
+    sessionId: row.session_id ?? null,
     startedAt: row.started_at ?? null,
     completedAt: row.completed_at,
   };
@@ -50,44 +47,13 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
-  if (!authConfigured()) return authNotConfigured();
-  const user = await requireUser(request);
-  if (!user) return unauthorized();
-  let body: any;
-  try { body = await request.json(); } catch {
-    return Response.json({ error: 'Invalid request' }, { status: 400 });
-  }
-  const { examId, attemptType, score, totalQuestions, correctAnswers, passingScore } = body || {};
-  if (typeof examId !== 'string' || (attemptType !== 'practice' && attemptType !== 'paid'))
-    return Response.json({ error: 'examId and a valid attemptType are required' }, { status: 400 });
-  if (attemptType === 'paid' && user.type === 'free')
-    return Response.json({ error: 'Premium account required for certification exams' }, { status: 403 });
-  if (typeof score !== 'number' || score < 0 || score > 100 ||
-      !isInt(totalQuestions, 1, 500) || !isInt(correctAnswers, 0, totalQuestions) ||
-      !isInt(passingScore, 0, 100))
-    return Response.json({ error: 'Invalid result values' }, { status: 400 });
-  const standardsTrack = body.standardsTrack === undefined
-    ? 'both' : normalizeStandardsTrack(body.standardsTrack);
-  if (!standardsTrack)
-    return Response.json({ error: 'standardsTrack must be indian, international or both' }, { status: 400 });
-  const durationSeconds = isInt(body.durationSeconds, 0, 86400) ? body.durationSeconds : null;
-  const questionSource = ['gemini', 'question-bank', 'sample'].includes(body.questionSource)
-    ? body.questionSource : 'gemini';
-  try {
-    const rows = await sql`
-      INSERT INTO exam_results
-        (user_id, exam_id, attempt_type, standards_track, score, total_questions, correct_answers,
-         passing_score, passed, duration_seconds, answers, question_source)
-      VALUES (${user.id}, ${examId}, ${attemptType}, ${standardsTrack}, ${score}, ${totalQuestions},
-              ${correctAnswers}, ${passingScore}, ${score >= passingScore},
-              ${durationSeconds},
-              ${body.answers ? JSON.stringify(body.answers) : null}::jsonb,
-              ${questionSource})
-      RETURNING *`;
-    return Response.json({ result: toRecord(rows[0]) }, { status: 201 });
-  } catch (error) {
-    console.error('result save failed:', error);
-    return Response.json({ error: 'Could not save result — run the updated schema.sql' }, { status: 503 });
-  }
+export async function POST() {
+  // Client-reported scores are no longer accepted: results are created
+  // only by server-side grading in POST /api/exam-sessions
+  // {action:'submit'}. This closes certificate forgery via a crafted
+  // score payload; legacy client-graded rows stay readable via GET but
+  // cannot earn certificates.
+  return Response.json(
+    { error: 'Results are graded server-side. Submit your answers via the exam session.' },
+    { status: 410 });
 }

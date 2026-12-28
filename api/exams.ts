@@ -10,8 +10,8 @@ export async function GET() {
   try {
     // Select snake_case columns from the database
     const queryResult = await sql`
-        SELECT id, title, topic, duration, total_questions, passing_score 
-        FROM exams ORDER BY title;
+        SELECT id, title, topic, duration, total_questions, passing_score
+        FROM exams WHERE is_active = TRUE ORDER BY title;
     `;
 
     // Map snake_case from DB to camelCase for the frontend
@@ -52,8 +52,14 @@ export async function POST(request: Request) {
              return Response.json({ error: 'Invalid exam configuration values' }, { status: 400 });
         }
 
-        // Use snake_case for column names in the SQL query
-        await sql`
+        // Use snake_case for column names in the SQL query. RETURNING
+        // tells us whether the exam exists at all (404, not a silent
+        // no-op success); a malformed id can never match a row either.
+        if (typeof id !== 'string' ||
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+             return Response.json({ error: 'Exam not found' }, { status: 404 });
+        }
+        const updated = await sql`
             UPDATE exams
             SET title = ${title},
                 topic = ${topic},
@@ -61,10 +67,16 @@ export async function POST(request: Request) {
                 total_questions = ${totalQuestions},
                 passing_score = ${passingScore}
             WHERE id = ${id}
+            RETURNING id
         `;
+        if (updated.length === 0) {
+             return Response.json({ error: 'Exam not found' }, { status: 404 });
+        }
 
-        // When an exam config changes, we should invalidate the question cache for it.
+        // When an exam config changes, invalidate both question caches
+        // (legacy exam-only cache and the per-standards-track cache).
         await sql`DELETE FROM questions_cache WHERE exam_id = ${id}`;
+        await sql`DELETE FROM questions_cache_by_track WHERE exam_id = ${id}`;
 
         return Response.json({ message: 'Exam updated successfully' }, { status: 200 });
     } catch (error) {

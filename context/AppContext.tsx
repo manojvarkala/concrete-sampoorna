@@ -20,6 +20,10 @@ type Action =
   | { type: 'INCREMENT_ATTEMPT'; payload: { examId: string; type: 'practice' | 'paid' } }
   | { type: 'UPDATE_EXAM_CONFIG'; payload: ExamConfig }
   | { type: 'SET_LAST_RESULT'; payload: ExamResult | null }
+  // Async follow-up to a submitted result (DB result id, issued
+  // certificate). Matched by examId+date so a late response can never
+  // patch a newer attempt's result.
+  | { type: 'PATCH_LAST_RESULT'; payload: { examId: string; date: string; patch: Partial<ExamResult> } }
   | { type: 'SET_LOADING'; payload: boolean }
   | { type: 'SET_AUTH_LOADING'; payload: boolean };
 
@@ -57,6 +61,12 @@ const AppReducer = (state: AppState, action: Action): AppState => {
     }
     case 'SET_LAST_RESULT':
         return { ...state, lastResult: action.payload };
+    case 'PATCH_LAST_RESULT': {
+        const { examId, date, patch } = action.payload;
+        if (!state.lastResult || state.lastResult.examId !== examId
+            || state.lastResult.date !== date) return state;
+        return { ...state, lastResult: { ...state.lastResult, ...patch } };
+    }
     case 'SET_LOADING':
         return { ...state, isLoading: action.payload };
     case 'SET_AUTH_LOADING':

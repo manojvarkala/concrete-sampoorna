@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { Shield } from 'lucide-react';
 import { APP_TAGLINE, TRAINER_PROFILE } from '../constants';
@@ -66,7 +66,7 @@ const LoginPage: React.FC = () => {
     <div className="flex items-center justify-center">
       <div className="w-full max-w-md">
         <div className="overflow-hidden rounded-t-3xl bg-primary-900 px-8 py-9 text-center text-white shadow-card">
-          <div className="flex justify-center"><Logo size={64} /></div>
+          <div className="flex justify-center"><Logo size={64} variant="wide" /></div>
           <p className="mt-3 text-xs font-bold uppercase tracking-[.25em] text-gold-400">Exam Sampoorna</p>
           <h1 className="mt-2 text-4xl font-extrabold tracking-tight">Concrete Sampoorna</h1>
           <p className="mt-3 text-sm text-primary-100">
@@ -168,7 +168,13 @@ const LoginPage: React.FC = () => {
                   {busy ? 'Please wait…' : mode === 'setup' ? 'Create admin account' : mode === 'register' ? 'Create free account' : 'Sign in'}
                 </button>
                 {mode === 'register' && (
-                  <p className="text-xs text-gray-500 dark:text-gray-400">Free account: practice exams with limited attempts. Premium/certification access is granted by the admin.</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Free account: practice exams with limited attempts. Premium/certification access is granted by the admin.
+                    {' '}By creating an account you agree to our{' '}
+                    <Link to="/terms" className="font-medium text-primary-600 hover:underline">Terms of Use</Link>
+                    {' '}and{' '}
+                    <Link to="/privacy" className="font-medium text-primary-600 hover:underline">Privacy Policy</Link>.
+                  </p>
                 )}
               </form>
             </>

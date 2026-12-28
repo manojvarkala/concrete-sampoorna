@@ -2,20 +2,20 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { Question, ExamConfig, AttemptType, ExamResult } from '../types';
-import { generateQuestions } from '../services/geminiService';
-import { mockApi } from '../services/mockApi';
 import { modulesApi } from '../services/modulesApi';
 import Spinner from '../components/common/Spinner';
 import { AlertCircle, ArrowLeft, ArrowRight, CheckSquare } from 'lucide-react';
 import Timer from '../components/exam/Timer';
 import {
-  STANDARDS_TRACKS, StandardsTrack, standardsTrackLabel, suggestStandardsTrack,
+  STANDARDS_TRACKS, StandardsTrack, getStoredStandardsTrack,
+  standardsTrackLabel, storeStandardsTrack, suggestStandardsTrack,
 } from '../data/standards';
+import { FREE_PRACTICE_LIMIT, PAID_EXAM_LIMIT } from '../constants';
 
 const ExamPage: React.FC = () => {
   const { examId, type } = useParams<{ examId: string; type: AttemptType }>();
   const navigate = useNavigate();
-  const { user, exams, dispatch } = useAppContext();
+  const { user, exams, attempts, dispatch } = useAppContext();
   
   const [exam, setExam] = useState<ExamConfig | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -28,8 +28,18 @@ const ExamPage: React.FC = () => {
   const [residenceCountry, setResidenceCountry] = useState<string | null>(null);
   const [nationality, setNationality] = useState<string | null>(null);
   const [trackConfirmed, setTrackConfirmed] = useState(false);
-  const [track, setTrack] = useState<StandardsTrack>('international');
+  // Initial track: the home-page selector choice (persisted), else International.
+  const [track, setTrack] = useState<StandardsTrack>(
+    () => getStoredStandardsTrack() ?? 'international');
   const [started, setStarted] = useState(false);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const validType = type === 'practice' || type === 'paid';
+  const paidBlockedForFree = type === 'paid' && user?.type === 'free';
+  const attemptsUsed = examId && validType ? (attempts[`${examId}_${type}`] || 0) : 0;
+  const attemptLimit = type === 'paid' ? PAID_EXAM_LIMIT
+    : user?.type === 'free' ? FREE_PRACTICE_LIMIT : null;
+  const limitReached = attemptLimit !== null && attemptsUsed >= attemptLimit;
   const suggestion = suggestStandardsTrack({ residenceCountry, nationality });
   
   useEffect(() => {
@@ -48,27 +58,37 @@ const ExamPage: React.FC = () => {
       setResidenceCountry(d.profile.country);
       setNationality(d.profile.nationality);
       setTrackConfirmed(d.profile.standardsTrackConfirmed);
-      // Profile API already returns confirmed choice or the suggestion.
-      setTrack(d.profile.standardsTrack);
+      // A confirmed profile track wins; an unconfirmed suggestion does
+      // not overwrite the candidate's persisted home-page selector choice.
+      if (d.profile.standardsTrackConfirmed || !getStoredStandardsTrack())
+        setTrack(d.profile.standardsTrack);
     });
   }, []);
 
   const startExam = async () => {
-    if (!exam) return;
+    if (!exam || !validType || paidBlockedForFree || limitReached) return;
     const chosen = track; // starting the exam confirms the candidate's choice
     setTrack(chosen);
+    storeStandardsTrack(chosen);
     try {
       setLoading(true);
       setError(null);
-      const fetchedQuestions = await generateQuestions(
-        exam.id, exam.topic, exam.totalQuestions, chosen);
-      if (!fetchedQuestions.length)
-        throw new Error('No questions available for this standards track yet.');
-      setQuestions(fetchedQuestions);
-      setAnswers(new Array(fetchedQuestions.length).fill(null));
+      const paper = await modulesApi.startExamSession({
+        examId: exam.id, type: type as AttemptType, standards: chosen });
+      if (!paper.questions?.length)
+        throw new Error('No approved questions are available for this standards track yet.');
+      setSessionId(paper.sessionId);
+      setQuestions(paper.questions);
+      setAnswers(new Array(paper.questions.length).fill(null));
+      // Starting consumes the attempt server-side (resume does not).
+      if (!paper.resumed)
+        dispatch({ type: 'INCREMENT_ATTEMPT',
+                   payload: { examId: exam.id, type: type as AttemptType } });
       setStarted(true);
-    } catch (err) {
-      setError("Failed to load exam questions. Please try again later.");
+    } catch (err: any) {
+      // Surface the server's reason (e.g. no approved questions for the
+      // track) — never substitute a sample paper silently.
+      setError(err?.message || 'Failed to load exam questions. Please try again later.');
     } finally {
       setLoading(false);
     }
@@ -92,53 +112,58 @@ const ExamPage: React.FC = () => {
     }
   };
 
-  const handleSubmit = useCallback(() => {
-    if (!exam || !user) return;
-
-    let correctCount = 0;
-    questions.forEach((q, index) => {
-      if (answers[index] === q.correctAnswer) {
-        correctCount++;
+  const handleSubmit = useCallback(async () => {
+    if (!exam || !user || !sessionId || submitting) return;
+    setSubmitting(true);
+    try {
+      // Grading is server-side: answers go to the session, the score,
+      // pass/fail and (practice) review come back from the server.
+      const { result: graded, review } =
+        await modulesApi.submitExamSession(sessionId, answers);
+      const result: ExamResult = {
+        examId: exam.id,
+        examTitle: graded.examTitle || exam.title,
+        score: graded.score,
+        totalQuestions: graded.totalQuestions,
+        correctAnswers: graded.correctAnswers,
+        passed: graded.passed,
+        attemptType: type as AttemptType,
+        standardsTrack: graded.standardsTrack || track,
+        passingScore: graded.passingScore,
+        date: graded.completedAt || new Date().toISOString(),
+        resultId: graded.id,
+        ...(review ? { review } : {}),
+      };
+      dispatch({ type: 'SET_LAST_RESULT', payload: result });
+      const patchResult = (patch: Partial<ExamResult>) =>
+        dispatch({ type: 'PATCH_LAST_RESULT',
+                   payload: { examId: result.examId, date: result.date, patch } });
+      if (graded.passed && type === 'paid') {
+        // Certificate only from this server-graded paid result.
+        modulesApi.issueCertificate(graded.id)
+          .then((certificate) => patchResult({
+            certificateVerificationId: certificate.verificationId,
+            certificateIssuedAt: certificate.issuedAt,
+            certificateError: undefined,
+          }))
+          .catch(async (err: any) => {
+            const existing = (await modulesApi.fetchCertificates())
+              .find((c) => c.resultId === graded.id);
+            patchResult(existing
+              ? { certificateVerificationId: existing.verificationId,
+                  certificateIssuedAt: existing.issuedAt,
+                  certificateError: undefined }
+              : { certificateError:
+                  err?.message || 'Certificate issuance failed. Please try again.' });
+          });
       }
-    });
-
-    const score = Math.round((correctCount / questions.length) * 100);
-    const passed = score >= exam.passingScore;
-    
-    const result: ExamResult = {
-      examId: exam.id,
-      examTitle: exam.title,
-      score,
-      totalQuestions: questions.length,
-      correctAnswers: correctCount,
-      passed,
-      attemptType: type as AttemptType,
-      standardsTrack: track,
-      passingScore: exam.passingScore,
-      date: new Date().toISOString(),
-    };
-
-    dispatch({ type: 'SET_LAST_RESULT', payload: result });
-    dispatch({ type: 'INCREMENT_ATTEMPT', payload: { examId: exam.id, type: type as AttemptType } });
-    mockApi.saveUserAttempt(exam.id, type as AttemptType);
-    // Additive modules: permanent history record (+ certificate record on
-    // a passed certification exam). Fire-and-forget — never blocks or
-    // breaks the existing results/certificate flow if DB isn't set up.
-    modulesApi.recordResult({
-      examId: exam.id,
-      attemptType: type as AttemptType,
-      standardsTrack: track,
-      score,
-      totalQuestions: questions.length,
-      correctAnswers: correctCount,
-      passingScore: exam.passingScore,
-      answers,
-    }).then((record) => {
-      if (record && passed && type === 'paid') modulesApi.issueCertificate(record.id);
-    });
-
-    navigate('/results');
-  }, [exam, questions, answers, user, dispatch, navigate, type, track]);
+      navigate('/results');
+    } catch (err: any) {
+      setError(err?.message || 'Could not submit the exam. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  }, [exam, user, sessionId, submitting, answers, dispatch, navigate, type, track]);
 
   if (loading) return <Spinner text="Generating your exam..." />;
   if (error) return (
@@ -149,6 +174,27 @@ const ExamPage: React.FC = () => {
       </div>
     );
   if (!exam) return <div>Exam data is not available.</div>;
+  if (!validType || paidBlockedForFree || limitReached) return (
+      <div className="mx-auto max-w-lg rounded-2xl bg-white p-8 text-center shadow-card dark:bg-slate-900">
+        <AlertCircle className="mx-auto mb-4 h-12 w-12 text-amber-500" />
+        <h2 className="text-2xl font-bold">
+          {!validType ? 'Invalid exam type'
+            : paidBlockedForFree ? 'Premium account required'
+            : 'Attempt limit reached'}
+        </h2>
+        <p className="mt-2 text-sm text-slate-500">
+          {!validType
+            ? 'This exam link is not valid. Start a practice or certification exam from your dashboard.'
+            : paidBlockedForFree
+              ? 'Certification exams are for premium accounts. You can keep practising free, or ask the admin about premium access.'
+              : `You have used all ${attemptLimit} ${type} attempts for this exam.`}
+        </p>
+        <button onClick={() => navigate('/dashboard')}
+          className="mt-5 rounded-xl bg-primary-700 px-5 py-2.5 font-semibold text-white hover:bg-primary-800">
+          Back to Dashboard
+        </button>
+      </div>
+    );
 
   if (!started) return (
     <div className="max-w-2xl mx-auto bg-white dark:bg-gray-800 p-6 sm:p-8 rounded-2xl shadow-2xl">
@@ -176,7 +222,7 @@ const ExamPage: React.FC = () => {
                   : 'border-gray-200 dark:border-gray-600'}`}>
               <input type="radio" name="standardsTrack" value={value}
                 checked={track === value}
-                onChange={() => setTrack(value)} className="mt-1" />
+                onChange={() => { setTrack(value); storeStandardsTrack(value); }} className="mt-1" />
               <span>
                 <span className="block font-medium text-gray-900 dark:text-white">
                   {t.label}
@@ -226,7 +272,7 @@ const ExamPage: React.FC = () => {
       </div>
 
       <div>
-        <h2 className="text-xl font-semibold mb-6 h-16">{currentQuestion.question}</h2>
+        <h2 className="text-xl font-semibold mb-6">{currentQuestion.question}</h2>
         <div className="space-y-4">
           {currentQuestion.options.map((option, index) => (
             <button
@@ -253,9 +299,9 @@ const ExamPage: React.FC = () => {
           <ArrowLeft className="w-4 h-4 mr-2"/> Previous
         </button>
         {currentQuestionIndex === questions.length - 1 ? (
-          <button onClick={handleSubmit} className="flex items-center px-6 py-3 text-base font-medium text-white bg-green-600 border border-transparent rounded-md shadow-sm hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500">
+          <button onClick={handleSubmit} disabled={submitting} className="flex items-center px-6 py-3 disabled:opacity-50 text-base font-medium text-white bg-green-600 border border-transparent rounded-md shadow-sm hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500">
             <CheckSquare className="w-5 h-5 mr-2" />
-            Submit Exam
+            {submitting ? 'Grading…' : 'Submit Exam'}
           </button>
         ) : (
           <button onClick={handleNext} className="flex items-center px-4 py-2 text-sm font-medium text-white bg-primary-600 border border-transparent rounded-md shadow-sm hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500">

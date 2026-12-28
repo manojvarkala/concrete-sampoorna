@@ -39,6 +39,25 @@ export const STANDARDS_TRACKS: {
 
 export const DEFAULT_STANDARDS_TRACK: StandardsTrack = 'both';
 
+/** localStorage key for the home-page standards selector choice. */
+export const STANDARDS_TRACK_STORAGE_KEY = 'concrete-sampoorna-standards-track';
+
+/** Persisted selector choice (browser only; null on server/no choice). */
+export function getStoredStandardsTrack(): StandardsTrack | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    return normalizeStandardsTrack(
+      window.localStorage.getItem(STANDARDS_TRACK_STORAGE_KEY));
+  } catch { return null; }
+}
+
+export function storeStandardsTrack(track: StandardsTrack): void {
+  try {
+    if (typeof window !== 'undefined')
+      window.localStorage.setItem(STANDARDS_TRACK_STORAGE_KEY, track);
+  } catch { /* storage unavailable (private mode) — choice just won't persist */ }
+}
+
 const ALIASES: Record<string, StandardsTrack> = {
   indian: 'indian', india: 'indian', is: 'indian', 'is-code': 'indian',
   international: 'international', intl: 'international',
@@ -111,10 +130,11 @@ export function standardsPromptGuidance(scope: StandardsTrack): string {
 //       suggested Both if residing in India, International if residing
 //       abroad (Gulf jobs usually need BS EN/ASTM/ISO) — Indian/Both
 //       remain one tap away for those who need IS.
-//   Pakistani / Filipino / Gulf / other origin -> suggested International;
-//       local standards later as modules. Indian is not pushed (never the
-//       suggestion), but a candidate who deliberately chooses Both/Indian
-//       is not blocked.
+//   Pakistani / Filipino / Gulf / other origin -> suggested International,
+//       even when residing in India (residence does not make IS the
+//       suggestion for a non-Indian candidate); local standards later as
+//       modules. Indian is not pushed (never the suggestion), but a
+//       candidate who deliberately chooses Both/Indian is not blocked.
 //   Unknown -> ask both fields, suggest International.
 export const PROFILE_COUNTRIES = [
   'India', 'Pakistan', 'Philippines',
@@ -174,7 +194,7 @@ export function suggestStandardsTrack(input: {
     (nationality && LOCAL_STANDARDS_MODULES[nationality]) ||
     (residenceCountry && LOCAL_STANDARDS_MODULES[residenceCountry]) || null;
 
-  if (nationality === 'India' || residenceCountry === 'India') {
+  if (nationality === 'India') {
     const inIndia = residenceCountry === 'India';
     return {
       residenceCountry, nationality,
@@ -183,8 +203,20 @@ export function suggestStandardsTrack(input: {
         : ['international', 'both', 'indian'],
       suggestedTrack: inIndia ? 'both' : 'international',
       reason: inIndia
-        ? 'Indian origin/residence: IS, International, or Both — Both keeps every door open.'
+        ? 'Indian origin residing in India: IS, International, or Both — Both keeps every door open.'
         : 'Indian origin residing abroad: International is usually what Gulf employers ask for; choose Indian or Both if you also need IS.',
+      localModuleNote,
+    };
+  }
+  if (!nationality && residenceCountry === 'India') {
+    // Nationality unknown: residence in India alone suggests Both until
+    // the candidate tells us their origin. A known non-Indian nationality
+    // falls through to International below, even when residing in India.
+    return {
+      residenceCountry, nationality,
+      options: ['both', 'indian', 'international'],
+      suggestedTrack: 'both',
+      reason: 'Residing in India: IS, International, or Both — Both keeps every door open. Add your nationality in your profile for a sharper suggestion.',
       localModuleNote,
     };
   }

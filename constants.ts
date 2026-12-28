@@ -26,9 +26,10 @@ export const CERTIFICATE_CONFIG = {
   instituteName: 'Concrete Sampoorna',
   instituteSubtitle: 'Exam Sampoorna',
   tagline: APP_TAGLINE,
-  // Verification lookup is planned at this address; until it is live the
-  // certificate carries the ID + QR placeholder for manual verification.
-  verificationBaseUrl: 'concrete.examsampoorna.com/verify',
+  // Public verification page. The app uses HashRouter, so the printed
+  // URL must carry the hash route; the certificate appends
+  // ?id=<DB-issued verification ID> (see components/certificate).
+  verificationBaseUrl: 'concrete.examsampoorna.com/#/verify',
   // Context references only — this certificate does not claim accreditation
   // or certification by ISO, BSI, ASTM or any standards body.
   standardsNote:

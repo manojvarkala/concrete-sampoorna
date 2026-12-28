@@ -1,11 +1,14 @@
 import React from 'react';
-import { Page, Text, View, Document, StyleSheet } from '@react-pdf/renderer';
+import { Page, Text, View, Document, StyleSheet, Link } from '@react-pdf/renderer';
 import { CERTIFICATE_CONFIG } from '../../constants';
+import { gradeForScore as gradeForScoreShared } from '../../modules/certificates/types';
 
 /**
  * Concrete Sampoorna certificate — A4 landscape, print/PDF friendly.
  * Elegant navy & gold on ivory, typographic seal (no stock imagery),
- * verification ID with QR placeholder, score/grade and standards context.
+ * DB-issued verification ID with a clickable verification link (no QR
+ * library is bundled, so no fake QR pattern is printed), score/grade
+ * and standards context.
  * Built-in PDF fonts only, so rendering never depends on network fetches.
  */
 
@@ -198,22 +201,20 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     marginTop: 9,
   },
-  verifyBlock: { width: 190, alignItems: 'flex-start' },
-  qrBox: {
-    width: 62,
-    height: 62,
-    borderWidth: 0.9,
-    borderColor: NAVY,
-    backgroundColor: '#ffffff',
-    padding: 4,
-  },
+  verifyBlock: { width: 250, alignItems: 'flex-start' },
   verifyId: {
-    fontSize: 8,
+    fontFamily: 'Helvetica-Bold',
+    fontSize: 8.5,
     color: NAVY,
-    marginTop: 5,
     letterSpacing: 0.6,
   },
-  verifyNote: { fontSize: 7, color: MUTED, marginTop: 2, lineHeight: 1.4 },
+  verifyNote: { fontSize: 7, color: MUTED, marginTop: 3, lineHeight: 1.4 },
+  verifyLink: {
+    fontSize: 7.5,
+    color: NAVY_SOFT,
+    marginTop: 1,
+    textDecoration: 'underline',
+  },
   signatureBlock: { width: 230, alignItems: 'center' },
   signatureScript: {
     fontFamily: 'Times-Italic',
@@ -230,7 +231,7 @@ const styles = StyleSheet.create({
   },
   signatureName: { fontFamily: 'Times-Bold', fontSize: 11.5, color: NAVY },
   signatureTitle: { fontSize: 8.5, color: MUTED, marginTop: 2, letterSpacing: 1 },
-  dateBlock: { width: 190, alignItems: 'flex-end' },
+  dateBlock: { width: 170, alignItems: 'flex-end' },
   dateValue: { fontFamily: 'Times-Bold', fontSize: 12, color: NAVY },
   dateLabel: {
     fontSize: 7.5,
@@ -248,55 +249,6 @@ const styles = StyleSheet.create({
   },
 });
 
-/** Deterministic QR-style placeholder pattern seeded by the verification ID. */
-const QrPlaceholder: React.FC<{ seed: string }> = ({ seed }) => {
-  const cells = 21;
-  const size = 54 / cells;
-  let hash = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const next = () => {
-    hash ^= hash << 13;
-    hash ^= hash >> 17;
-    hash ^= hash << 5;
-    return ((hash >>> 0) % 100) / 100;
-  };
-  const inFinder = (x: number, y: number) =>
-    (x < 7 && y < 7) || (x >= cells - 7 && y < 7) || (x < 7 && y >= cells - 7);
-  const finderFilled = (x: number, y: number) => {
-    const fx = x >= cells - 7 ? x - (cells - 7) : x;
-    const fy = y >= cells - 7 ? y - (cells - 7) : y;
-    const edge = fx === 0 || fx === 6 || fy === 0 || fy === 6;
-    const core = fx >= 2 && fx <= 4 && fy >= 2 && fy <= 4;
-    return edge || core;
-  };
-  const rows = [];
-  for (let y = 0; y < cells; y++) {
-    const row = [];
-    for (let x = 0; x < cells; x++) {
-      const filled = inFinder(x, y) ? finderFilled(x, y) : next() > 0.52;
-      row.push(
-        <View
-          key={x}
-          style={{
-            width: size,
-            height: size,
-            backgroundColor: filled ? NAVY : '#ffffff',
-          }}
-        />,
-      );
-    }
-    rows.push(
-      <View key={y} style={{ flexDirection: 'row' }}>
-        {row}
-      </View>,
-    );
-  }
-  return <View style={styles.qrBox}>{rows}</View>;
-};
-
 export interface CertificateProps {
   userName: string;
   examName: string;
@@ -307,15 +259,19 @@ export interface CertificateProps {
   score?: number;
   /** Grade label, e.g. "Distinction". Derived from score when omitted. */
   grade?: string;
-  verificationId?: string;
+  /**
+   * DB-issued verification ID (certificates.verification_id). Required:
+   * a certificate must never print a client-derived or placeholder ID.
+   */
+  verificationId: string;
 }
 
+// Grade scale is shared with the certificate record
+// (modules/certificates/types.ts) so the PDF and the stored/verified
+// grade can never disagree: Distinction 90+, Merit 75+, Pass 60+.
 export const gradeForScore = (score?: number): string | undefined => {
   if (score === undefined || Number.isNaN(score)) return undefined;
-  if (score >= 90) return 'Distinction';
-  if (score >= 75) return 'Merit';
-  if (score >= 60) return 'Pass';
-  return 'Completed';
+  return gradeForScoreShared(score);
 };
 
 const Certificate: React.FC<CertificateProps> = ({
@@ -325,8 +281,12 @@ const Certificate: React.FC<CertificateProps> = ({
   subject,
   score,
   grade,
-  verificationId = 'CS-PENDING-VERIFICATION',
+  verificationId,
 }) => {
+  // HashRouter route with the ID, so the printed/clicked URL lands on
+  // the public verify page with the lookup pre-filled.
+  const verifyUrl =
+    `${CERTIFICATE_CONFIG.verificationBaseUrl}?id=${encodeURIComponent(verificationId)}`;
   const resolvedGrade = grade ?? gradeForScore(score);
   const details: Array<{ label: string; value: string }> = [
     { label: 'Subject', value: subject ?? examName },
@@ -391,11 +351,11 @@ const Certificate: React.FC<CertificateProps> = ({
             <View>
               <View style={styles.footer}>
                 <View style={styles.verifyBlock}>
-                  <QrPlaceholder seed={verificationId} />
                   <Text style={styles.verifyId}>Verification ID: {verificationId}</Text>
-                  <Text style={styles.verifyNote}>
-                    Verify at {CERTIFICATE_CONFIG.verificationBaseUrl}
-                  </Text>
+                  <Text style={styles.verifyNote}>Verify this certificate at:</Text>
+                  <Link src={`https://${verifyUrl}`} style={styles.verifyLink}>
+                    {verifyUrl}
+                  </Link>
                 </View>
 
                 <View style={styles.signatureBlock}>

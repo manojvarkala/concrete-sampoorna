@@ -54,18 +54,52 @@ export const modulesApi = {
   fetchCertificates: async (): Promise<CertificateRecord[]> =>
     (await getJson<{ certificates: CertificateRecord[] }>('/api/certificates'))?.certificates ?? [],
 
-  issueCertificate: async (resultId: string): Promise<CertificateRecord | null> => {
+  /**
+   * Issue (or fetch the already-issued) certificate for a saved result.
+   * Idempotent per result server-side. Unlike the other calls here this
+   * THROWS on failure with the server's reason: callers must surface it
+   * rather than print a certificate with an ID that was never issued.
+   */
+  issueCertificate: async (resultId: string): Promise<CertificateRecord> => {
+    let res: Response;
     try {
-      const res = await fetch('/api/certificates', {
+      res = await fetch('/api/certificates', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ resultId }),
       });
-      if (!res.ok) return null;
-      return (await res.json()).certificate as CertificateRecord;
     } catch {
-      return null;
+      throw new Error('Certificate issuance could not reach the server. Check your connection and try again.');
     }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.certificate)
+      throw new Error(data.error || 'Certificate issuance failed. Please try again.');
+    return data.certificate as CertificateRecord;
+  },
+
+  /** Start/resume a server-graded exam session (no answers in payload). */
+  startExamSession: async (input: {
+    examId: string; type: 'practice' | 'paid'; standards?: string;
+  }) => {
+    const res = await fetch('/api/exam-sessions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'start', ...input }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Could not start the exam. Please try again later.');
+    return data;
+  },
+
+  /** Submit answers for server-side grading; returns {result, review?}. */
+  submitExamSession: async (sessionId: string, answers: (number | null)[]) => {
+    const res = await fetch('/api/exam-sessions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'submit', sessionId, answers }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.result)
+      throw new Error(data.error || 'Could not submit the exam. Please try again.');
+    return data;
   },
 
   fetchPaymentsStatus: () => getJson<PaymentsStatus>('/api/payments'),

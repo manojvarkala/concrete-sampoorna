@@ -32,7 +32,7 @@ const PAGES: Record<string, { title: string; intro: string; sections: Section[] 
     intro: 'What we collect, why, and what we never do with it.',
     sections: [
       { h: 'Data we collect', p: [
-        'Account data: name, email and a securely hashed password. Profile data you choose to add: mobile number, residence country, nationality, standards-track preference and social profile links. Exam data: attempts, scores, results and certificates issued.',
+        'Account data: name, email and a securely hashed password. Profile data you choose to add: mobile number, residence country, nationality, city, company, job title, qualification, years of experience, standards-track preference, LinkedIn and other social profile links, and your talent-pool and marketing preferences. Exam data: attempts, scores, results and certificates issued.',
         'In addition to your email address and mobile number, you may optionally provide links to your LinkedIn and other social media profiles. If you separately opt in, we may include your profile in our talent pool and contact you about relevant job opportunities. We will not share your profile or CV with any employer without your specific consent. You may withdraw from the talent pool or request deletion of your data at any time by contacting us.',
         'We do not collect payment card details on this site. If online payments are introduced, they will be processed by a regulated payment provider and this policy will be updated first.',
       ]},

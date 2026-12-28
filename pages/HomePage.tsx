@@ -11,6 +11,9 @@ import { CONCRETE_EXAMS } from '../data/concreteSubjects';
 import { SYLLABUS } from '../data/syllabus';
 import { APP_TAGLINE } from '../constants';
 import { useAppContext } from '../context/AppContext';
+import {
+  StandardsTrack, getStoredStandardsTrack, storeStandardsTrack,
+} from '../data/standards';
 
 /** Per-subject presentation detail for the large course cards. */
 const META: Record<string, { icon: any; who: string; outcome: string; level: string }> = {
@@ -33,7 +36,13 @@ const TRACKS = [
 const HomePage: React.FC = () => {
   const { user } = useAppContext();
   const navigate = useNavigate();
-  const [track, setTrack] = useState('both');
+  // Persisted selector choice; ExamPage reads it as its initial track.
+  const [track, setTrack] = useState<StandardsTrack>(
+    () => getStoredStandardsTrack() ?? 'both');
+  const chooseTrack = (id: StandardsTrack) => {
+    setTrack(id);
+    storeStandardsTrack(id);
+  };
   const start = (examId: string) =>
     navigate(user ? `/exam/${examId}/practice` : '/login');
 
@@ -42,7 +51,7 @@ const HomePage: React.FC = () => {
       {/* ---------- Portal hero: logo + tagline + training selection ---------- */}
       <section className="overflow-hidden rounded-3xl bg-primary-900 text-white shadow-card">
         <div className="border-b-4 border-gold-500 px-6 py-12 text-center sm:px-10">
-          <div className="flex justify-center"><Logo size={84} /></div>
+          <div className="flex justify-center"><Logo size={84} variant="wide" /></div>
           <p className="mt-5 text-xs font-bold uppercase tracking-[.3em] text-gold-400">Exam Sampoorna</p>
           <h1 className="mt-2 text-4xl font-extrabold tracking-tight sm:text-5xl">Concrete Sampoorna</h1>
           <p className="mx-auto mt-4 max-w-2xl text-base text-primary-100 sm:text-lg">{APP_TAGLINE}</p>
@@ -57,7 +66,7 @@ const HomePage: React.FC = () => {
             </p>
             <div className="mt-3 grid gap-2 sm:grid-cols-3">
               {TRACKS.map((t) => (
-                <button key={t.id} onClick={() => setTrack(t.id)}
+                <button key={t.id} onClick={() => chooseTrack(t.id as StandardsTrack)}
                   className={`rounded-xl px-4 py-3 text-left transition ${track === t.id ? 'bg-gold-500 text-primary-950' : 'bg-white/10 text-white hover:bg-white/20'}`}>
                   <span className="block text-sm font-bold">{t.label}</span>
                   <span className={`block text-xs ${track === t.id ? 'text-primary-800' : 'text-primary-200'}`}>{t.note}</span>
@@ -70,7 +79,9 @@ const HomePage: React.FC = () => {
               each get the standards that fit their work.
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
-              <a href="#courses" className="rounded-xl bg-gold-500 px-5 py-3 text-sm font-bold text-primary-950 hover:bg-gold-400">Browse courses</a>
+              <button type="button"
+                onClick={() => document.getElementById('courses')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className="rounded-xl bg-gold-500 px-5 py-3 text-sm font-bold text-primary-950 hover:bg-gold-400">Browse courses</button>
               <Link to={user ? '/dashboard' : '/login'} className="rounded-xl bg-white px-5 py-3 text-sm font-bold text-primary-900 hover:bg-primary-50">
                 {user ? 'Go to my dashboard' : 'Sign in / Register free'}
               </Link>

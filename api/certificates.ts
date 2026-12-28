@@ -2,12 +2,15 @@
 // GET: own certificates.  GET ?verify=CS-YYYY-XXXXXX: PUBLIC employer
 // lookup (holder/exam/score/status only — no email or profile data).
 // POST {resultId}: issue a certificate from an own PASSED result.
-// Idempotent per result (unique result_id). Existing client-side PDF
-// page is unchanged; this gives certificates a permanent record + verify.
+// Idempotent per result (unique result_id). The client PDF prints this
+// record's verification_id (never a client-derived ID) with a link to
+// /#/verify?id=<verification_id>.
 import sql from '../lib/db';
 import { authConfigured, authNotConfigured, requireUser, unauthorized } from '../lib/auth';
 import { gradeForScore } from '../modules/certificates/types';
 import { normalizeStandardsTrack } from '../data/standards';
+import { rateLimitIp, tooManyRequests } from '../lib/rateLimit';
+import { auditLog } from '../lib/audit';
 
 export const config = { runtime: 'edge' };
 
@@ -40,6 +43,8 @@ function newVerificationId(): string {
 export async function GET(request: Request) {
   const verify = new URL(request.url).searchParams.get('verify');
   if (verify) {
+    const rl = await rateLimitIp(request, 'certificate_verify', 20, 3600);
+    if (!rl.allowed) return tooManyRequests(rl.retryAfterSeconds);
     if (!process.env.DATABASE_URL)
       return Response.json({ error: 'Verification is not available yet' }, { status: 503 });
     try {
@@ -93,8 +98,17 @@ export async function POST(request: Request) {
       WHERE r.id = ${body.resultId} AND r.user_id = ${user.id} LIMIT 1`;
     const result = results[0];
     if (!result) return Response.json({ error: 'Result not found' }, { status: 404 });
-    if (!result.passed)
-      return Response.json({ error: 'Certificates are issued only for passed exams' }, { status: 403 });
+    // Only a server-graded paid attempt can earn a certificate; legacy
+    // client-reported results (grading_source != 'server' / no session)
+    // are never certifiable.
+    if (result.grading_source !== 'server' || !result.session_id)
+      return Response.json(
+        { error: 'Certificates are issued only for server-graded certification exams. Please retake the certification exam.' },
+        { status: 403 });
+    if (!result.passed || result.attempt_type !== 'paid')
+      return Response.json({ error: 'Certificates are issued only for passed certification exams' }, { status: 403 });
+    if (user.type === 'free')
+      return Response.json({ error: 'Premium account required for certification' }, { status: 403 });
     const existing = await sql`
       SELECT * FROM certificates WHERE result_id = ${result.id} LIMIT 1`;
     if (existing.length)
@@ -108,6 +122,8 @@ export async function POST(request: Request) {
               ${result.score}, ${gradeForScore(Number(result.score))},
               ${normalizeStandardsTrack(result.standards_track) ?? 'both'})
       RETURNING *`;
+    await auditLog(user.id, 'certificate_issued', 'certificate',
+      rows[0].verification_id, { resultId: result.id, examId: result.exam_id });
     return Response.json({ certificate: toRecord(rows[0]) }, { status: 201 });
   } catch (error) {
     console.error('certificate issue failed:', error);

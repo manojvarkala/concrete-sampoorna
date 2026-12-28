@@ -46,9 +46,9 @@ export async function GET(request: Request) {
     else if (status !== 'all') { args.push(status); where.push(`status = $${args.length}`); }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     try {
-      const totalRows = await (sql as any).query(
+      const totalRows = await sql.query(
         `SELECT COUNT(*)::int AS n FROM question_bank ${clause}`, args);
-      const rows = await (sql as any).query(
+      const rows = await sql.query(
         `SELECT id, external_id, subject, topic, difficulty, standards, question,
                 options, correct_answer, explanation, reference, status,
                 created_at, updated_at
@@ -78,8 +78,13 @@ export async function GET(request: Request) {
       SELECT subject, status, standards, COUNT(*)::int AS n
       FROM question_bank GROUP BY subject, status, standards
       ORDER BY subject, status, standards`;
+    // Standards split counts APPROVED rows only — draft/review rows are
+    // not servable, so including them would overstate each track's pool.
+    const approvedStandardsCounts = counts.filter(
+      (c: any) => c.status === 'approved');
     return Response.json({
       counts,
+      approvedStandardsCounts,
       targets: SYLLABUS.map((s) => ({ subject: s.subject, code: s.code, target: s.targetQuestions })),
       standardsMixTarget: STANDARDS_MIX_TARGET,
     });
@@ -237,7 +242,7 @@ export async function PUT(request: Request) {
         : [];
       if (!status || ids.length === 0)
         return Response.json({ error: 'ids and status (approved|draft) are required' }, { status: 400 });
-      updated = await (sql as any).query(
+      updated = await sql.query(
         `UPDATE question_bank SET status = $1
           WHERE external_id = ANY($2::text[]) OR id::text = ANY($2::text[])
           RETURNING external_id, status`,

@@ -83,7 +83,9 @@ export async function verifyPassword(password: string, stored: string): Promise<
   try {
     const [scheme, iter, salt, hash] = stored.split('$');
     if (scheme !== 'pbkdf2') return false;
-    const derived = await derive(password, b64urlDecode(salt), Number(iter));
+    const iterations = Number(iter);
+    if (!Number.isInteger(iterations) || iterations < 100_000 || iterations > 1_000_000) return false;
+    const derived = await derive(password, b64urlDecode(salt), iterations);
     return timingSafeEqual(derived, b64urlDecode(hash));
   } catch {
     return false;
@@ -140,11 +142,20 @@ function readCookie(request: Request): string | null {
  * current role, disabled flag, and token version. Returns null if not
  * signed in / invalid / revoked. Throws only on infrastructure errors.
  */
+export function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get('origin');
+  if (!origin) return true; // non-browser clients; cookie still required
+  try { return new URL(origin).host === new URL(request.url).host; }
+  catch { return false; }
+}
+
 export async function requireUser(
   request: Request,
   roles?: Role[],
 ): Promise<SessionUser | null> {
   if (!authConfigured()) return null;
+  // CSRF defence-in-depth beyond SameSite=Lax: reject cross-origin mutations.
+  if (!['GET','HEAD','OPTIONS'].includes(request.method) && !sameOrigin(request)) return null;
   const token = readCookie(request);
   if (!token) return null;
   const [version, payload, sig] = token.split('.');

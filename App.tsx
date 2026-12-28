@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AppProvider, useAppContext } from './context/AppContext';
 import Header from './components/common/Header';
 import DashboardPage from './pages/DashboardPage';
@@ -14,6 +14,7 @@ import ProfilePage from './pages/ProfilePage';
 import HomePage from './pages/HomePage';
 import PolicyPage from './pages/PolicyPage';
 import TrainersPage from './pages/TrainersPage';
+import VerifyPage from './pages/VerifyPage';
 import BookstoreSection from './components/home/BookstoreSection';
 import { Link } from 'react-router-dom';
 
@@ -27,6 +28,13 @@ const App: React.FC = () => {
   );
 };
 
+/** Scroll to top on every route change (HashRouter keeps scroll otherwise). */
+const ScrollToTop: React.FC = () => {
+  const { pathname } = useLocation();
+  React.useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  return null;
+};
+
 const Main: React.FC = () => {
   const { user, isAuthLoading } = useAppContext();
   if (isAuthLoading) {
@@ -35,6 +43,7 @@ const Main: React.FC = () => {
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-100 dark:bg-slate-950">
+      <ScrollToTop />
       <Header />
       <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
         <Routes>
@@ -46,6 +55,7 @@ const Main: React.FC = () => {
           <Route path="/disclaimer" element={<PolicyPage page="disclaimer" />} />
           <Route path="/bookstore" element={<div className="mx-auto max-w-7xl"><BookstoreSection /></div>} />
           <Route path="/trainers" element={<TrainersPage />} />
+          <Route path="/verify" element={<VerifyPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/dashboard" element={user ? <DashboardPage /> : <Navigate to="/login" />} />
           <Route path="/exam/:examId/:type" element={user ? <ExamPage /> : <Navigate to="/login" />} />
@@ -61,7 +71,7 @@ const Main: React.FC = () => {
         <p className="font-semibold text-white">Concrete Sampoorna <span className="text-gold-400">· Exam Sampoorna</span></p>
         <p className="mt-1 text-xs">Practice free. Certify when ready. Certificates only for passed certification exams.</p>
         <nav className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs">
-          {[['/about','About Us'],['/trainers','Trainers'],['/privacy','Privacy Policy'],['/terms','Terms of Use'],['/refund','Refund Policy'],['/disclaimer','Disclaimer'],['/bookstore','Bookstore']].map(([to,label]) => (
+          {[['/about','About Us'],['/trainers','Trainers'],['/privacy','Privacy Policy'],['/terms','Terms of Use'],['/refund','Refund Policy'],['/disclaimer','Disclaimer'],['/verify','Verify Certificate'],['/bookstore','Bookstore']].map(([to,label]) => (
             <Link key={to} to={to} className="hover:text-gold-400">{label}</Link>
           ))}
         </nav>

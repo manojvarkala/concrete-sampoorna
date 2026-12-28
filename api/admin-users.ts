@@ -3,6 +3,7 @@
 // premium or admin — registration always creates a free account.
 import sql from '../lib/db';
 import { authConfigured, authNotConfigured, requireUser, unauthorized, Role } from '../lib/auth';
+import { auditLog } from '../lib/audit';
 
 export const config = { runtime: 'edge' };
 
@@ -38,6 +39,9 @@ export async function POST(request: Request) {
   if (userId === admin.id && (role !== undefined && role !== 'admin' || disabled === true))
     return Response.json({ error: 'You cannot demote or disable your own admin account.' }, { status: 400 });
 
+  const before = await sql`
+    SELECT id, role, disabled FROM users WHERE id = ${userId} LIMIT 1`;
+  if (!before.length) return Response.json({ error: 'User not found' }, { status: 404 });
   const rows = await sql`
     UPDATE users SET
       role = COALESCE(${role ?? null}, role),
@@ -46,5 +50,9 @@ export async function POST(request: Request) {
     WHERE id = ${userId}
     RETURNING id, email, name, role, disabled, created_at`;
   if (!rows.length) return Response.json({ error: 'User not found' }, { status: 404 });
+  await auditLog(admin.id, 'admin_user_update', 'user', userId, {
+    roleFrom: before[0].role, roleTo: rows[0].role,
+    disabledFrom: before[0].disabled, disabledTo: rows[0].disabled,
+  });
   return Response.json({ user: rows[0] });
 }

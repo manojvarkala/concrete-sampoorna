@@ -35,8 +35,13 @@ Source of truth in code: `modules/registry.ts`.
 - **Certificates** are issued from a passed `exam_results` row, snapshot
   holder/exam names, and carry a public `verification_id`
   (`CS-YYYY-XXXXXX`) checked at `/api/certificates?verify=…`
-  (employer lookup returns no email/profile data). The existing
-  client-side PDF page keeps working as-is.
+  (employer lookup returns no email/profile data). ExamPage issues the
+  certificate right after saving the result and stores the issued
+  `verification_id` on `lastResult`; the client-side PDF prints that
+  DB ID (never a client-derived one) with a clickable
+  `concrete.examsampoorna.com/#/verify?id=…` link. If issuance fails,
+  the certificate page shows the error and offers a retry instead of
+  printing a PDF with an unissued ID.
 - **Premium/entitlements:** today `users.role` (admin-granted). When
   payments go live, a paid order writes an `entitlements` row and syncs
   `users.role='premium'` (`lib/entitlements.ts`), so every existing role
@@ -109,8 +114,10 @@ verification + password reset, IP rate limiting.
    certificate, payment receipts, renewal reminders).
 6. **Analytics/admin reports** — pass rates per subject, revenue,
    certificate register, audit trail views.
-7. **Public verify page** — `/verify` UI over the existing lookup API;
-   QR code on the PDF pointing to it.
+7. **Public verify page** — done (`/#/verify?id=…` over the lookup
+   API; the PDF prints that link as text). A real QR code on the PDF
+   would need a QR library — none is bundled, and no fake QR pattern
+   is printed.
 8. **Jobs/career module** — candidate profile + employer view (profile
    module already holds the fields); referrals/affiliate tracking.
 

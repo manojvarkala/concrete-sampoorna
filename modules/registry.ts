@@ -69,7 +69,7 @@ export const MODULES: ModuleDefinition[] = [
     api: ['/api/certificates'],
     routes: ['/certificate', '/profile'],
     notes: 'Issued from a passed exam_results row; public verify by verification_id. ' +
-      'Existing client-side PDF page keeps working.',
+      'PDF prints the DB-issued ID + /#/verify?id= link (no QR library bundled).',
   },
   {
     id: 'payments',
