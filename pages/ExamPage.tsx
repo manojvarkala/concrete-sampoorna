@@ -34,6 +34,7 @@ const ExamPage: React.FC = () => {
   const [started, setStarted] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const validType = type === 'practice' || type === 'paid';
   const paidBlockedForFree = type === 'paid' && user?.type === 'free';
   const attemptsUsed = examId && validType ? (attempts[`${examId}_${type}`] || 0) : 0;
@@ -115,11 +116,14 @@ const ExamPage: React.FC = () => {
   const handleSubmit = useCallback(async () => {
     if (!exam || !user || !sessionId || submitting) return;
     setSubmitting(true);
+    setSubmitError(null);
     try {
       // Grading is server-side: answers go to the session, the score,
       // pass/fail and (practice) review come back from the server.
       const { result: graded, review } =
-        await modulesApi.submitExamSession(sessionId, answers);
+        await modulesApi.submitExamSession(sessionId,
+          Array.from({ length: questions.length }, (_, i) =>
+            Number.isInteger(answers[i]) ? answers[i] : null));
       const result: ExamResult = {
         examId: exam.id,
         examTitle: graded.examTitle || exam.title,
@@ -159,11 +163,12 @@ const ExamPage: React.FC = () => {
       }
       navigate('/results');
     } catch (err: any) {
-      setError(err?.message || 'Could not submit the exam. Please try again.');
+      // Inline + retryable: never replace the paper with an error screen.
+      setSubmitError(err?.message || 'Could not submit the exam. Please try again.');
     } finally {
       setSubmitting(false);
     }
-  }, [exam, user, sessionId, submitting, answers, dispatch, navigate, type, track]);
+  }, [exam, user, sessionId, submitting, answers, questions.length, dispatch, navigate, type, track]);
 
   if (loading) return <Spinner text="Generating your exam..." />;
   if (error) return (
@@ -294,6 +299,7 @@ const ExamPage: React.FC = () => {
         </div>
       </div>
 
+      {submitError && <p className="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{submitError} Your answers are kept — press Submit again.</p>}
       <div className="mt-8 flex justify-between items-center">
         <button onClick={handlePrev} disabled={currentQuestionIndex === 0} className="flex items-center px-4 py-2 text-sm font-medium text-gray-700 bg-white dark:bg-gray-700 dark:text-gray-200 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50">
           <ArrowLeft className="w-4 h-4 mr-2"/> Previous

@@ -160,6 +160,15 @@ const LoginPage: React.FC = () => {
                         affect my exams or training in any way.
                       </span>
                     </label>
+                    <label className="flex items-start gap-3 text-sm text-gray-700 dark:text-gray-300">
+                      <input type="checkbox" className="mt-0.5" checked={reminderOptIn}
+                        onChange={(e) => setReminderOptIn(e.target.checked)} />
+                      <span>
+                        <strong>Reminder (optional):</strong> email me a reminder if I do
+                        not finish verifying my account. No reminder is sent without
+                        this tick.
+                      </span>
+                    </label>
                   </>
                 )}
                 {mode === 'setup' && (

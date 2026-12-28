@@ -286,12 +286,16 @@ async function submit(user: SessionUser, body: any) {
       FROM exam_session_questions sq
       JOIN question_bank qb ON qb.id = sq.question_id
      WHERE sq.session_id = ${session.id} ORDER BY sq.position`;
-  if (!Array.isArray(answers) || answers.length !== paper.length ||
-      answers.some((a: any) => a !== null &&
+  if (!Array.isArray(answers) || answers.length > paper.length ||
+      answers.some((a: any) => a !== null && a !== undefined &&
         (!Number.isInteger(a) || a < 0 || a > 3)))
     return Response.json(
       { error: `answers must be an array of ${paper.length} option indexes or nulls` },
       { status: 400 });
+  // Tolerate sparse/short arrays from the client: unanswered = null.
+  const normalizedAnswers: (number | null)[] =
+    Array.from({ length: paper.length }, (_, i) =>
+      Number.isInteger(answers[i]) ? answers[i] : null);
 
   // Claim the session exactly once; a concurrent/duplicate submit then
   // returns the stored result instead of grading twice.
@@ -308,7 +312,7 @@ async function submit(user: SessionUser, body: any) {
   let correct = 0;
   paper.forEach((q: any, i: number) => {
     const order: number[] = Array.isArray(q.option_order) ? q.option_order : [0, 1, 2, 3];
-    const selected = answers[i];
+    const selected = normalizedAnswers[i];
     if (selected !== null && order[selected] === Number(q.correct_answer)) correct++;
   });
   const total = paper.length;
@@ -319,7 +323,9 @@ async function submit(user: SessionUser, body: any) {
   const durationSeconds = Math.max(0, Math.round(
     (Date.now() - new Date(session.started_at).getTime()) / 1000));
 
-  const results = await sql`
+  let results: any[];
+  try {
+  results = await sql`
     INSERT INTO exam_results
       (user_id, exam_id, attempt_type, standards_track, score,
        total_questions, correct_answers, passing_score, passed,
@@ -328,12 +334,18 @@ async function submit(user: SessionUser, body: any) {
     VALUES (${user.id}, ${session.exam_id}, ${session.attempt_type},
             ${session.standards_track}, ${Math.round(rawScore)}, ${total},
             ${correct}, ${passingScore}, ${rawScore >= passingScore},
-            ${durationSeconds}, ${JSON.stringify(answers)}::jsonb,
+            ${durationSeconds}, ${JSON.stringify(normalizedAnswers)}::jsonb,
             'question-bank', ${session.started_at},
             ${session.id}, 'server')
     RETURNING *`;
   await sql`UPDATE exam_sessions SET result_id = ${results[0].id}
              WHERE id = ${session.id}`;
+  } catch (error) {
+    // Never leave a session claimed-but-resultless: reopen for retry.
+    await sql`UPDATE exam_sessions SET status = 'active', submitted_at = NULL
+               WHERE id = ${session.id} AND result_id IS NULL`.catch(() => undefined);
+    throw error;
+  }
   const payload = await resultPayload({ ...session, result_id: results[0].id });
   return Response.json(payload, { status: 201 });
 }

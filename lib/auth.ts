@@ -39,6 +39,11 @@ export function ensureAuthColumns(): Promise<void> {
       await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_sent_at TIMESTAMPTZ`;
       await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS registration_reminder_opt_in BOOLEAN NOT NULL DEFAULT FALSE`;
       await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS registration_reminder_opted_at TIMESTAMPTZ`;
+      await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS phone VARCHAR(32)`;
+      await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS social_profiles TEXT`;
+      await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS talent_pool_opt_in BOOLEAN NOT NULL DEFAULT FALSE`;
+      await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS talent_pool_opted_at TIMESTAMPTZ`;
+      await sql`CREATE TABLE IF NOT EXISTS auth_tokens (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, purpose VARCHAR(20) NOT NULL CHECK (purpose IN ('verify_email','password_reset')), token_hash VARCHAR(64) NOT NULL UNIQUE, expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
     } catch (e) {
       console.error('ensureAuthColumns failed (continuing):', e);
       authColumnsReady = null;
