@@ -122,17 +122,15 @@ CREATE TABLE IF NOT EXISTS exam_results (
     exam_id UUID NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
     attempt_type VARCHAR(20) NOT NULL CHECK (attempt_type IN ('practice','paid')),
     score NUMERIC(5,2) NOT NULL CHECK (score BETWEEN 0 AND 100),
-    total_questions INT NOT NULL CHECK (total_questions > 0),
-    correct_answers INT NOT NULL CHECK (correct_answers >= 0),
-    passing_score INT NOT NULL CHECK (passing_score BETWEEN 0 AND 100),
-    passed BOOLEAN NOT NULL,
-    duration_seconds INT CHECK (duration_seconds IS NULL OR duration_seconds >= 0),
-    answers JSONB,                 -- per-question detail, for review/analytics later
-    question_source VARCHAR(40) NOT NULL DEFAULT 'gemini', -- gemini | question-bank | sample
-    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
-    started_at TIMESTAMPTZ,
+    total_answered INT NOT NULL DEFAULT 0,
+    correct_count INT NOT NULL DEFAULT 0,
+    answers JSONB,
+    time_taken_seconds INT,
     completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    session_id UUID,
+    grading_source VARCHAR(40) NOT NULL DEFAULT 'legacy-client',
+    total_questions INT
 );
 CREATE INDEX IF NOT EXISTS exam_results_user_idx ON exam_results (user_id, completed_at DESC);
 CREATE INDEX IF NOT EXISTS exam_results_exam_idx ON exam_results (exam_id, completed_at DESC);
@@ -401,8 +399,9 @@ ALTER TABLE question_bank ADD COLUMN IF NOT EXISTS standards VARCHAR(20)
     NOT NULL DEFAULT 'both' CHECK (standards IN ('indian','international','both'));
 CREATE INDEX IF NOT EXISTS question_bank_exam_status_standards_idx
     ON question_bank (exam_id, status, standards);
-ALTER TABLE exam_results ADD COLUMN IF NOT EXISTS standards_track VARCHAR(20)
-    NOT NULL DEFAULT 'both' CHECK (standards_track IN ('indian','international','both'));
+-- exam_results has NO standards_track/passed/passing_score/correct_answers/
+-- duration_seconds live; derive in app from correct_count/total_questions,
+-- exams.passing_score and exam_sessions.standards_track.
 ALTER TABLE certificates ADD COLUMN IF NOT EXISTS standards_track VARCHAR(20)
     NOT NULL DEFAULT 'both' CHECK (standards_track IN ('indian','international','both'));
 
@@ -604,4 +603,18 @@ ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS registration_reminder_opted_a
 -- Admins count as verified (bootstrap already sets it for new installs).
 UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW())
  WHERE role = 'admin';
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- Schema-drift alignment 2026-12-28 (live Neon is source of truth):
+ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name VARCHAR(100);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS name VARCHAR(100);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bootstrap_admin BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_logins INT NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;
+ALTER TABLE exam_results ADD COLUMN IF NOT EXISTS total_questions INT;
+ALTER TABLE exam_results ADD COLUMN IF NOT EXISTS total_answered INT NOT NULL DEFAULT 0;
+ALTER TABLE exam_results ADD COLUMN IF NOT EXISTS correct_count INT NOT NULL DEFAULT 0;
+ALTER TABLE exam_results ADD COLUMN IF NOT EXISTS time_taken_seconds INT;
 ALTER TABLE exams ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;

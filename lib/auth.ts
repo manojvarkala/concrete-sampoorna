@@ -35,6 +35,17 @@ let authColumnsReady: Promise<void> | null = null;
 export function ensureAuthColumns(): Promise<void> {
   authColumnsReady ??= (async () => {
     try {
+      // Live users drifted: full_name (not name), no token_version/
+      // lockout/disabled/bootstrap_admin. Add + backfill idempotently.
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS name VARCHAR(100)`;
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name VARCHAR(100)`;
+      await sql`UPDATE users SET name = full_name WHERE name IS NULL AND full_name IS NOT NULL`;
+      await sql`UPDATE users SET full_name = name WHERE full_name IS NULL AND name IS NOT NULL`;
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS bootstrap_admin BOOLEAN NOT NULL DEFAULT FALSE`;
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled BOOLEAN NOT NULL DEFAULT FALSE`;
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 0`;
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_logins INT NOT NULL DEFAULT 0`;
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ`;
       await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ`;
       await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_sent_at TIMESTAMPTZ`;
       await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS registration_reminder_opt_in BOOLEAN NOT NULL DEFAULT FALSE`;

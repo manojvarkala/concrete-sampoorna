@@ -215,19 +215,29 @@ async function start(request: Request, user: SessionUser, body: any) {
 
 async function resultPayload(session: any) {
   const rows = await sql`
-    SELECT r.*, e.title AS exam_title
+    SELECT r.*, e.title AS exam_title, e.passing_score AS exam_passing_score
       FROM exam_results r LEFT JOIN exams e ON e.id = r.exam_id
      WHERE r.id = ${session.result_id} LIMIT 1`;
   const r = rows[0];
   if (!r) return null;
+  // Live exam_results has no passed/passing_score/correct_answers/
+  // duration_seconds/standards_track columns: derive from live columns
+  // (correct_count, total_questions, time_taken_seconds) + exams/session.
+  const totalQuestions = Number(r.total_questions) ||
+    (Array.isArray(r.answers) ? r.answers.length : 0);
+  const correctAnswers = Number(r.correct_count ?? 0);
+  const passingScore = Number(r.exam_passing_score ?? 70);
+  const rawScore = totalQuestions > 0 ? (correctAnswers / totalQuestions) * 100
+    : Number(r.score);
   const payload: any = {
     result: {
       id: r.id, examId: r.exam_id, examTitle: r.exam_title ?? null,
       attemptType: r.attempt_type,
-      standardsTrack: normalizeStandardsTrack(r.standards_track) ?? 'both',
-      score: Number(r.score), totalQuestions: r.total_questions,
-      correctAnswers: r.correct_answers, passingScore: r.passing_score,
-      passed: r.passed, durationSeconds: r.duration_seconds ?? null,
+      standardsTrack: normalizeStandardsTrack(session.standards_track) ?? 'both',
+      score: Number(r.score), totalQuestions,
+      correctAnswers, passingScore,
+      passed: rawScore >= passingScore,
+      durationSeconds: r.time_taken_seconds ?? null,
       gradingSource: r.grading_source, sessionId: session.id,
       completedAt: r.completed_at,
     },
@@ -319,24 +329,23 @@ async function submit(user: SessionUser, body: any) {
   const rawScore = (correct / total) * 100;
   const exams = await sql`
     SELECT title, passing_score FROM exams WHERE id = ${session.exam_id} LIMIT 1`;
-  const passingScore = Number(exams[0]?.passing_score ?? 70);
+  void Number(exams[0]?.passing_score ?? 70); // pass/fail derived in resultPayload
   const durationSeconds = Math.max(0, Math.round(
     (Date.now() - new Date(session.started_at).getTime()) / 1000));
 
   let results: any[];
   try {
+  const totalAnswered = normalizedAnswers.filter((a) => a !== null).length;
   results = await sql`
     INSERT INTO exam_results
-      (user_id, exam_id, attempt_type, standards_track, score,
-       total_questions, correct_answers, passing_score, passed,
-       duration_seconds, answers, question_source, started_at,
-       session_id, grading_source)
+      (user_id, exam_id, attempt_type, score, total_answered,
+       correct_count, answers, time_taken_seconds, completed_at,
+       session_id, grading_source, total_questions)
     VALUES (${user.id}, ${session.exam_id}, ${session.attempt_type},
-            ${session.standards_track}, ${Math.round(rawScore)}, ${total},
-            ${correct}, ${passingScore}, ${rawScore >= passingScore},
-            ${durationSeconds}, ${JSON.stringify(normalizedAnswers)}::jsonb,
-            'question-bank', ${session.started_at},
-            ${session.id}, 'server')
+            ${Math.round(rawScore)}, ${totalAnswered}, ${correct},
+            ${JSON.stringify(normalizedAnswers)}::jsonb,
+            ${durationSeconds}, NOW(),
+            ${session.id}, 'server', ${total})
     RETURNING *`;
   await sql`UPDATE exam_sessions SET result_id = ${results[0].id}
              WHERE id = ${session.id}`;

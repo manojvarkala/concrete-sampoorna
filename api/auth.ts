@@ -170,8 +170,8 @@ export async function POST(request: Request) {
         // row too (empty fields), like every other account.
         const rows = await sql`
           WITH new_user AS (
-            INSERT INTO users (email, name, password_hash, role, bootstrap_admin, email_verified_at)
-            VALUES (${email}, ${name.trim()}, ${passwordHash}, ${isBootstrap ? 'admin' : 'free'}, ${isBootstrap},
+            INSERT INTO users (email, name, full_name, password_hash, role, bootstrap_admin, email_verified_at)
+            VALUES (${email}, ${name.trim()}, ${name.trim()}, ${passwordHash}, ${isBootstrap ? 'admin' : 'free'}, ${isBootstrap},
                     ${isBootstrap ? new Date().toISOString() : null}::timestamptz)
             RETURNING id, email, name, role, token_version, email_verified_at
           ), new_profile AS (

@@ -2,7 +2,7 @@
 // List users and grant/revoke roles. This is the ONLY way an account becomes
 // premium or admin — registration always creates a free account.
 import sql from '../lib/db';
-import { authConfigured, authNotConfigured, requireUser, unauthorized, Role } from '../lib/auth';
+import { authConfigured, authNotConfigured, ensureAuthColumns, requireUser, unauthorized, Role } from '../lib/auth';
 import { auditLog } from '../lib/audit';
 
 export const config = { runtime: 'edge' };
@@ -11,6 +11,7 @@ export async function GET(request: Request) {
   if (!authConfigured()) return authNotConfigured();
   const admin = await requireUser(request, ['admin']);
   if (!admin) return unauthorized('Admin sign-in required');
+  await ensureAuthColumns();
   const users = await sql`
     SELECT id, email, name, role, disabled, created_at
     FROM users ORDER BY created_at ASC LIMIT 500`;

@@ -93,8 +93,10 @@ export async function POST(request: Request) {
     return Response.json({ error: 'resultId is required' }, { status: 400 });
   try {
     const results = await sql`
-      SELECT r.*, e.title AS exam_title
+      SELECT r.*, e.title AS exam_title, e.passing_score AS exam_passing_score,
+             s.standards_track AS session_standards_track
       FROM exam_results r LEFT JOIN exams e ON e.id = r.exam_id
+      LEFT JOIN exam_sessions s ON s.id = r.session_id
       WHERE r.id = ${body.resultId} AND r.user_id = ${user.id} LIMIT 1`;
     const result = results[0];
     if (!result) return Response.json({ error: 'Result not found' }, { status: 404 });
@@ -105,7 +107,13 @@ export async function POST(request: Request) {
       return Response.json(
         { error: 'Certificates are issued only for server-graded certification exams. Please retake the certification exam.' },
         { status: 403 });
-    if (!result.passed || result.attempt_type !== 'paid')
+    const certTotal = Number(result.total_questions) ||
+      (Array.isArray(result.answers) ? result.answers.length : 0);
+    const certRaw = certTotal > 0
+      ? (Number(result.correct_count ?? 0) / certTotal) * 100
+      : Number(result.score);
+    if (certRaw < Number(result.exam_passing_score ?? 70) ||
+        result.attempt_type !== 'paid')
       return Response.json({ error: 'Certificates are issued only for passed certification exams' }, { status: 403 });
     if (user.type === 'free')
       return Response.json({ error: 'Premium account required for certification' }, { status: 403 });
@@ -120,7 +128,7 @@ export async function POST(request: Request) {
       VALUES (${newVerificationId()}, ${user.id}, ${result.exam_id}, ${result.id},
               ${user.name}, ${result.exam_title ?? 'Concrete QA/QC Examination'},
               ${result.score}, ${gradeForScore(Number(result.score))},
-              ${normalizeStandardsTrack(result.standards_track) ?? 'both'})
+              ${normalizeStandardsTrack(result.session_standards_track) ?? 'both'})
       RETURNING *`;
     await auditLog(user.id, 'certificate_issued', 'certificate',
       rows[0].verification_id, { resultId: result.id, examId: result.exam_id });
