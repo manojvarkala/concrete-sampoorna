@@ -39,7 +39,7 @@ export const TRAINERS: Trainer[] = [
     name: 'Manoj Balakrishnan',
     title: 'Founder, Concrete Sampoorna',
     role: 'QA/QC Manager | Concrete Technologist',
-    qualifications: 'M.Sc. Marine Geology — CUSAT (Cochin University of Science and Technology); M.Phil. Marine Geology — Mangalore University',
+    qualifications: 'M.Sc. — CUSAT; M.Phil. — Mangalore University',
     bio: '20+ years in concrete QA/QC — ready-mix, precast, marine and cement.',
     subjects: [
       'Mix Design',
