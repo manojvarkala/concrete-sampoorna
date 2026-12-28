@@ -12,6 +12,7 @@ import {
   authConfigured,
   authNotConfigured,
   bootstrapConfigured,
+  ensureAuthColumns,
   clearedCookie,
   DUMMY_HASH,
   hashPassword,
@@ -26,7 +27,7 @@ import {
   SessionUser,
 } from '../lib/auth';
 import { rateLimit, rateLimitIp, tooManyRequests } from '../lib/rateLimit';
-import { sendMail } from '../lib/mail';
+import { sendMail, mailConfigured } from '../lib/mail';
 import { createToken, consumeToken } from '../lib/tokens';
 
 export const config = { runtime: 'edge' };
@@ -49,6 +50,8 @@ function baseUrl(request: Request): string {
 }
 
 async function sendVerification(request: Request, row: any): Promise<boolean> {
+  // Brevo is optional: auth/registration must work with mail unset.
+  if (!mailConfigured()) return false;
   const token = await createToken(row.id, 'verify_email');
   const sent = await sendMail({
     to: row.email, toName: row.name,
@@ -77,6 +80,7 @@ export async function GET(request: Request) {
     return Response.json({ configured: false, hasAdmin: false, user: null });
   }
   try {
+    await ensureAuthColumns();
     if (action === 'me') {
       const user = await requireUser(request);
       return Response.json({ configured: true, hasAdmin: await hasAdmin(), user });
@@ -84,13 +88,14 @@ export async function GET(request: Request) {
     return Response.json({ configured: true, hasAdmin: await hasAdmin(), user: null });
   } catch (error) {
     console.error('auth status failed:', error);
-    return Response.json({ configured: false, hasAdmin: false, user: null, error: 'Database unavailable — run schema.sql' }, { status: 503 });
+    return Response.json({ configured: true, hasAdmin: true, user: null, error: 'Database unavailable — run schema.sql' });
   }
 }
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return Response.json({ error: 'Invalid origin' }, { status: 403 });
   if (!authConfigured()) return authNotConfigured();
+  await ensureAuthColumns();
   let body: any;
   try {
     body = await request.json();
@@ -240,12 +245,12 @@ export async function POST(request: Request) {
             new Date(row.locked_until).getTime() <= Date.now();
           await sql`
             UPDATE users SET
-              failed_logins = CASE WHEN ${lockExpired} THEN 1
+              failed_logins = CASE WHEN ${lockExpired}::boolean THEN 1
                                    ELSE failed_logins + 1 END,
               locked_until = CASE
-                WHEN ${lockExpired} THEN NULL
+                WHEN ${lockExpired}::boolean THEN NULL
                 WHEN failed_logins + 1 >= ${MAX_FAILED_LOGINS}
-                  THEN NOW() + (${LOCK_MINUTES} * INTERVAL '1 minute')
+                  THEN NOW() + (${LOCK_MINUTES}::int * INTERVAL '1 minute')
                 ELSE locked_until END
             WHERE id = ${row.id}`;
         }
@@ -288,7 +293,7 @@ export async function POST(request: Request) {
       const rlEmail = await rateLimit('auth_forgot', `email:${email}`, 3, 3600);
       if (!rlEmail.allowed) return generic;
       const rows = await sql`SELECT id, email, name, disabled FROM users WHERE email = ${email} LIMIT 1`;
-      if (rows.length && !rows[0].disabled) {
+      if (rows.length && !rows[0].disabled && mailConfigured()) {
         try {
           const token = await createToken(rows[0].id, 'password_reset');
           await sendMail({

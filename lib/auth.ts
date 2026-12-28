@@ -28,6 +28,25 @@ export function authConfigured(): boolean {
   );
 }
 
+// Auth must never be gated by the optional Brevo/email migration:
+// if its columns have not been added yet, add them idempotently
+// (once per instance) instead of failing every sign-in.
+let authColumnsReady: Promise<void> | null = null;
+export function ensureAuthColumns(): Promise<void> {
+  authColumnsReady ??= (async () => {
+    try {
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ`;
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_sent_at TIMESTAMPTZ`;
+      await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS registration_reminder_opt_in BOOLEAN NOT NULL DEFAULT FALSE`;
+      await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS registration_reminder_opted_at TIMESTAMPTZ`;
+    } catch (e) {
+      console.error('ensureAuthColumns failed (continuing):', e);
+      authColumnsReady = null;
+    }
+  })();
+  return authColumnsReady;
+}
+
 export function bootstrapConfigured(): boolean {
   return Boolean(
     process.env.ADMIN_BOOTSTRAP_CODE &&
@@ -178,6 +197,7 @@ export async function requireUser(
   }
   if (!claims.sub || claims.exp < Math.floor(Date.now() / 1000)) return null;
 
+  await ensureAuthColumns();
   const rows = await sql`
     SELECT id, email, name, role, disabled, token_version, email_verified_at
     FROM users WHERE id = ${claims.sub} LIMIT 1`;

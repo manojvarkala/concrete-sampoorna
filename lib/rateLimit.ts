@@ -33,13 +33,13 @@ export async function rateLimit(
     const rows = await sql`
       INSERT INTO rate_limit_buckets (bucket_key, window_start, hit_count)
       VALUES (${key},
-              to_timestamp(floor(extract(epoch FROM NOW()) / ${windowSeconds}) * ${windowSeconds}),
+              to_timestamp(floor(extract(epoch FROM NOW()) / ${windowSeconds}::double precision) * ${windowSeconds}::double precision),
               1)
       ON CONFLICT (bucket_key, window_start)
       DO UPDATE SET hit_count = rate_limit_buckets.hit_count + 1
       RETURNING hit_count,
         GREATEST(1, CEIL(extract(epoch FROM
-          (window_start + (${windowSeconds} * INTERVAL '1 second')) - NOW())))::int
+          (window_start + (${windowSeconds}::int * INTERVAL '1 second')) - NOW())))::int
           AS retry_after`;
     const count = Number(rows[0]?.hit_count ?? 1);
     return {

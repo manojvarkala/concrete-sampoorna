@@ -24,10 +24,12 @@ export const mockApi = {
   authStatus: async (): Promise<AuthStatus> => {
     try {
       const res = await fetch('/api/auth?action=me');
-      if (!res.ok) return { configured: false, hasAdmin: false, user: null };
+      // Only an explicit server configured:false hides sign-in;
+      // transient errors still show the form (login reports its own error).
+      if (!res.ok) return { configured: true, hasAdmin: true, user: null };
       return await res.json();
     } catch {
-      return { configured: false, hasAdmin: false, user: null };
+      return { configured: true, hasAdmin: true, user: null };
     }
   },
 

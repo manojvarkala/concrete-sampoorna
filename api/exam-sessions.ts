@@ -170,7 +170,7 @@ async function start(request: Request, user: SessionUser, body: any) {
     INSERT INTO exam_sessions
       (user_id, exam_id, attempt_type, standards_track, expires_at)
     VALUES (${user.id}, ${examId}, ${type}, ${track},
-            NOW() + ((${duration} + ${SUBMIT_GRACE_MINUTES}) * INTERVAL '1 minute'))
+            NOW() + ((${duration}::int + ${SUBMIT_GRACE_MINUTES}::int) * INTERVAL '1 minute'))
     RETURNING *`;
   const session = sessions[0];
   try {

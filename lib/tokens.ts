@@ -24,7 +24,7 @@ export async function createToken(userId: string, purpose: TokenPurpose): Promis
             WHERE user_id = ${userId} AND purpose = ${purpose} AND used_at IS NULL`;
   await sql`INSERT INTO auth_tokens (user_id, purpose, token_hash, expires_at)
             VALUES (${userId}, ${purpose}, ${await hashToken(raw)},
-                    NOW() + (${hours} * INTERVAL '1 hour'))`;
+                    NOW() + (${hours}::int * INTERVAL '1 hour'))`;
   return raw;
 }
 
