@@ -35,5 +35,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/book-download.ts": {
+      "includeFiles": "assets/**"
+    }
+  }
 }

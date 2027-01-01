@@ -2,21 +2,43 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Concrete in the Gulf — Concrete Chronicles Annual, 2026 Edition</title>
-<meta name="description" content="Ten field articles on concrete durability, testing, QA/QC documentation and innovation in Gulf conditions. Free PDF by Manoj Balakrishnan.">
+<meta name="description" content="Ten field articles on concrete durability, testing, QA/QC documentation and innovation in Gulf conditions. Free PDF by Manoj Balakrishnan for email subscribers.">
 <style>
 body{margin:0;font-family:Georgia,serif;background:#0b1f3a;color:#f5efe0}
 main{max-width:720px;margin:auto;padding:48px 24px;text-align:center}
-h1{font-size:2.2rem;line-height:1.2;color:#e8c476}
-p{font-size:1.1rem;line-height:1.7}
-a.btn{display:inline-block;margin:18px 8px;padding:14px 28px;border-radius:8px;background:#e8c476;color:#0b1f3a;text-decoration:none;font-weight:bold}
+h1{font-size:2.2rem;line-height:1.2;color:#e8c476}p{font-size:1.1rem;line-height:1.7}
+a.btn,button{display:inline-block;margin:18px 8px;padding:14px 28px;border:0;border-radius:8px;background:#e8c476;color:#0b1f3a;text-decoration:none;font-weight:bold;font-size:1rem;cursor:pointer}
 a.ghost{background:transparent;color:#e8c476;border:1px solid #e8c476}
-small{opacity:.75}
+input[type=email]{width:min(420px,90%);padding:14px;border-radius:8px;border:1px solid #e8c476;font-size:1rem}
+label{display:block;max-width:520px;margin:14px auto;font-size:.95rem;line-height:1.5;text-align:left}
+small{opacity:.75}#msg{min-height:1.5em;color:#ffd98a}
 </style></head><body><main>
 <p>CONCRETE CHRONICLES ANNUAL · 2026 EDITION</p>
 <h1>Concrete in the Gulf</h1>
 <p>Ten field articles in one book — durability in Gulf conditions, cube testing failures, QA/QC documentation, ISO 9001:2026 readiness, and the innovations worth watching.</p>
 <p>A New Year gift to the concrete community, from Manoj Balakrishnan, QA/QC Manager | Concrete Technologist, Abu Dhabi.</p>
-<a class="btn" href="/book/concrete-in-the-gulf.pdf" download>Download the free PDF</a>
+<p><strong>Free for email subscribers.</strong> Enter your email and the PDF download starts immediately.</p>
+<form id="f">
+<input type="email" id="email" required placeholder="you@example.com" autocomplete="email" aria-label="Email address">
+<label><input type="checkbox" id="consent" required> I agree to subscribe to Concrete Sampoorna / Concrete Chronicles emails and receive this book. I can unsubscribe at any time.</label>
+<button type="submit" id="btn">Subscribe &amp; download the free PDF</button>
+<p id="msg" role="status"></p>
+</form>
 <a class="btn ghost" href="https://concrete.examsampoorna.com">Test yourself at Concrete Sampoorna</a>
-<p><small>Free to download and keep on site. Please share it with a colleague who will use it.</small></p>
-</main></body></html>
+<p><small>Free to download and keep on site. Please share this page with a colleague who will use it.</small></p>
+</main><script>
+document.getElementById('f').addEventListener('submit',async e=>{
+ e.preventDefault();const btn=document.getElementById('btn'),msg=document.getElementById('msg');
+ btn.disabled=true;msg.textContent='Subscribing…';
+ try{
+  const r=await fetch('/api/book-download',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({email:document.getElementById('email').value,consent:document.getElementById('consent').checked})});
+  if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||'Download failed. Please try again.');}
+  const blob=await r.blob(),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download='Concrete-in-the-Gulf-2026.pdf';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  msg.textContent='Subscribed — your download has started. Thank you!';
+ }catch(err){msg.textContent=err.message;}
+ btn.disabled=false;
+});
+</script></body></html>
