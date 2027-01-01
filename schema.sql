@@ -623,3 +623,15 @@ ALTER TABLE exams ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TR
 ALTER TABLE question_bank ADD COLUMN IF NOT EXISTS shared_subjects TEXT[] NOT NULL DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS question_bank_shared_subjects_idx ON question_bank USING GIN (shared_subjects);
 UPDATE exams SET total_questions = 20 WHERE total_questions < 20;
+
+-- Book subscribers (email-gated Concrete in the Gulf download; Brevo best-effort)
+CREATE TABLE IF NOT EXISTS book_subscribers (
+    email VARCHAR(254) PRIMARY KEY,
+    source VARCHAR(80) NOT NULL DEFAULT 'concrete-book-2026',
+    consent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    download_count INT NOT NULL DEFAULT 0,
+    last_download_at TIMESTAMPTZ,
+    brevo_synced_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
