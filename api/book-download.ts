@@ -2,7 +2,7 @@
 // PDF lives in assets/ (non-public), bundled via vercel.json includeFiles.
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { rateLimit, rateLimitIp, tooManyRequests } from '../lib/rateLimit';
+import { rateLimit, rateLimitIp, tooManyRequests } from '../lib/rateLimit.js';
 
 export const config = { runtime: 'nodejs' };
 
