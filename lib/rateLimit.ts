@@ -4,7 +4,7 @@
 // Fail-open on infrastructure error (e.g. migration not run yet) with a
 // log line, so a missing table cannot lock every candidate out; the
 // migration doc makes running the SQL a pre-deploy step.
-import sql from './db';
+import sql from './db.js';
 
 export function clientIp(request: Request): string {
   const fwd = request.headers.get('x-forwarded-for');
