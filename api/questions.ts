@@ -30,6 +30,13 @@ import {
 export const config = { runtime: 'edge' };
 
 export async function GET(request: Request) {
+    // Retired 2027-01-01 security audit: this preview served random
+    // papers without consuming an attempt, allowing question-bank
+    // harvesting. Live flow is /api/exam-sessions (attempt-counted).
+    void request;
+    return Response.json(
+        { error: 'Questions are served only inside an exam session.' },
+        { status: 410 });
     // Signed-in users only.
     if (!authConfigured()) return authNotConfigured();
     const user = await requireUser(request);

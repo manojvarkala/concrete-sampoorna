@@ -86,7 +86,7 @@ const VerifyPage: React.FC = () => {
               id="verificationId"
               value={verificationId}
               onChange={(e) => setVerificationId(e.target.value)}
-              placeholder="CS-2026-XXXXXX"
+              placeholder="CS-2026-XXXXXXXXXX"
               autoComplete="off"
               className="w-full flex-1 rounded-xl border border-slate-300 px-4 py-3 font-mono text-sm uppercase tracking-wide focus:border-primary-500 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
             />

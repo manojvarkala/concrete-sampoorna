@@ -1,5 +1,5 @@
 // MODULE: certificates — /api/certificates
-// GET: own certificates.  GET ?verify=CS-YYYY-XXXXXX: PUBLIC employer
+// GET: own certificates.  GET ?verify=CS-YYYY-XXXXXXXXXX (legacy 6-char IDs still verify): PUBLIC employer
 // lookup (holder/exam/score/status only — no email or profile data).
 // POST {resultId}: issue a certificate from an own PASSED result.
 // Idempotent per result (unique result_id). The client PDF prints this
@@ -35,7 +35,7 @@ function toRecord(row: any) {
 
 function newVerificationId(): string {
   const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no easily-confused chars
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
   const code = [...bytes].map((b) => alphabet[b % alphabet.length]).join('');
   return `CS-${new Date().getFullYear()}-${code}`;
 }

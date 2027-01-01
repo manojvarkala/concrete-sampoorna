@@ -15,6 +15,10 @@ export async function GET(request: Request) {
   const users = await sql`
     SELECT id, email, name, role, disabled, created_at
     FROM users ORDER BY created_at ASC LIMIT 500`;
+  // Candidate contact data is the prime target (Reflections lesson):
+  // every admin listing of it leaves an audit trail (count only).
+  await auditLog(admin.id, 'admin_user_list', 'user', null,
+    { returned: users.length });
   return Response.json({ users });
 }
 

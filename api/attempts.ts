@@ -31,6 +31,12 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+    // Retired 2027-01-01 security audit: attempt consumption belongs
+    // solely to /api/exam-sessions start, atomically with paper issue.
+    void request;
+    return Response.json(
+        { error: 'Attempts are counted when an exam session starts.' },
+        { status: 410 });
     if (!authConfigured()) return authNotConfigured();
     const user = await requireUser(request);
     if (!user) return unauthorized();

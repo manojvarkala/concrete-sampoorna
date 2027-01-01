@@ -388,6 +388,14 @@ export async function GET(request: Request) {
       const payload = await resultPayload(rows[0]);
       if (payload) return Response.json(payload);
     }
+    if (rows[0].status !== 'active' ||
+        new Date(rows[0].expires_at).getTime() < Date.now()) {
+      await sql`UPDATE exam_sessions SET status = 'expired'
+                 WHERE id = ${rows[0].id} AND status = 'active'`;
+      return Response.json(
+        { error: 'This exam session has expired. Start a new attempt.' },
+        { status: 410 });
+    }
     return startResponse(rows[0], true);
   } catch (error) {
     console.error('exam session fetch failed:', error);
